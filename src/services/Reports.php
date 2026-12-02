@@ -7,15 +7,21 @@ use craft\base\Component;
 
 use DateTime;
 use DateTimeZone;
-
+use InvalidArgumentException;
+use JsonException;
 use Throwable;
+
 use vaersaagod\tortugaclient\collectors\Collector;
 use vaersaagod\tortugaclient\collectors\ComposerCollector;
 use vaersaagod\tortugaclient\collectors\PluginsCollector;
 use vaersaagod\tortugaclient\collectors\ServerCollector;
 use vaersaagod\tortugaclient\collectors\SiteCollector;
-
 use vaersaagod\tortugaclient\TortugaClient;
+use vaersaagod\tortugaclient\transport\HubException;
+use vaersaagod\tortugaclient\transport\Sender;
+use vaersaagod\tortugaclient\transport\Signer;
+
+use yii\base\InvalidConfigException;
 
 /**
  * Builds the report (format report.v1) that is sent to the Tortuga hub.
@@ -81,19 +87,101 @@ class Reports extends Component
             'errors' => [],
         ];
 
-        if (!$withLists) {
-            unset($data['composer']['packages'], $data['server']['dpkg']['packages']);
-        }
-
         $data['errors'] = $errors;
 
-        return [
+        $report = [
             'schema_version' => self::SCHEMA_VERSION,
             'plugin_version' => TortugaClient::getInstance()->getVersion(),
             'trigger' => $trigger,
             'generated_at' => (new DateTime('now', new DateTimeZone('UTC')))->format(DATE_ATOM),
             'data' => $data,
         ];
+
+        return $withLists ? $report : Sender::withoutLists($report, Sender::LISTS);
+    }
+
+    /**
+     * Whether the hub URL and the site's key are set. Copies of a site
+     * without them (local and DDEV copies of production) send nothing.
+     *
+     * @return bool
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public function isConfigured(): bool
+    {
+        $settings = TortugaClient::getInstance()->getSettings();
+
+        return $settings->hubUrl !== null && $settings->key !== null;
+    }
+
+    /**
+     * Builds the report and sends it to the hub.
+     *
+     * @param string $trigger One of the TRIGGER_* constants
+     * @return array{report_id: int, lists: string[]} The hub's id for the report, and the package lists the hub asked for
+     * @throws InvalidConfigException if the hub URL or the key is missing or malformed
+     * @throws HubException if the report could not be delivered
+     * @throws JsonException
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public function send(string $trigger): array
+    {
+        // Before collecting, so a configuration error doesn't wait for apt
+        $sender = new Sender(
+            Craft::createGuzzleClient(['connect_timeout' => 10, 'timeout' => 30]),
+            $this->getHubUrl(),
+            $this->getSigner(),
+        );
+
+        return $sender->send($this->build($trigger));
+    }
+
+    /**
+     * @return string The hub's base URL
+     * @throws InvalidConfigException if it is missing or not an http(s) URL
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public function getHubUrl(): string
+    {
+        $hubUrl = TortugaClient::getInstance()->getSettings()->hubUrl;
+
+        if ($hubUrl === null) {
+            throw new InvalidConfigException('TORTUGA_URL is not set.');
+        }
+
+        if (preg_match('#^https?://[^/\s]+#i', $hubUrl) !== 1) {
+            throw new InvalidConfigException('TORTUGA_URL must be the hub\'s address, starting with https://.');
+        }
+
+        return $hubUrl;
+    }
+
+    /**
+     * @return Signer A signer with the site's key
+     * @throws InvalidConfigException if the key is missing or malformed
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public function getSigner(): Signer
+    {
+        $key = TortugaClient::getInstance()->getSettings()->key;
+
+        if ($key === null) {
+            throw new InvalidConfigException('TORTUGA_KEY is not set.');
+        }
+
+        try {
+            return new Signer($key);
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidConfigException('TORTUGA_KEY: ' . $e->getMessage(), 0, $e);
+        }
     }
 
     // Private Methods

@@ -42,20 +42,49 @@ return [
 ];
 ```
 
+## Setting up a site
+
+1. Create the site in the hub. Its page shows the key once, along with the lines below.
+2. Add `TORTUGA_URL` and `TORTUGA_KEY` to the site's environment in Forge.
+3. Add an hourly Forge scheduled job, run as the site user with the site's own PHP version:
+
+   ```bash
+   php8.3 /home/forge/example.no/craft tortuga-client/report --jitter=600
+   ```
+
+4. Add this as the last line of the Forge deploy script:
+
+   ```bash
+   $FORGE_PHP craft tortuga-client/report --deploy || true
+   ```
+
+5. Check the setup by running `php8.3 craft tortuga-client/report/test` in the site's folder on the server.
+
+Use the site's own PHP binary (`php8.3`, `$FORGE_PHP`), not plain `php`: the command line PHP can be a different version from the one serving the site.
+
 ## Commands
 
 ```bash
+# Send the report (hourly from cron); --jitter=600 first waits up to 10 minutes,
+# so the sites on a server don't all report at the same moment
+php craft tortuga-client/report --jitter=600
+
+# Send a deploy report, with the commit, branch and author from Forge's deploy script
+php craft tortuga-client/report --deploy
+
+# Send a report now and explain any problem, to check the setup
+php craft tortuga-client/report/test
+
 # Print the report as JSON without sending it
 php craft tortuga-client/report/preview
 
 # Leave out the full package lists, as in a normal report
 php craft tortuga-client/report/preview --without-lists
-
-# Include the deploy details from Forge's deploy script
-php craft tortuga-client/report/preview --deploy
 ```
 
-Sending reports to the hub (`tortuga-client/report`) is coming next.
+Without `TORTUGA_URL` and `TORTUGA_KEY`, `tortuga-client/report` sends nothing and exits successfully, so local copies of a site stay quiet. When a report can't be sent, the reason is printed and written to Craft's log, and the next hourly report tries again.
+
+Reports are signed with the site's key. The package lists are only sent when the hub asks for them, which it does when they have changed; otherwise only their hashes go.
 
 ## What is reported
 
