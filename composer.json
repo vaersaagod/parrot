@@ -1,0 +1,50 @@
+{
+    "name": "vaersaagod/tortuga-client",
+    "description": "Reports a Craft site's versions, packages and server state to Tortuga, Værsågod's fleet monitoring. Report only: it never changes the site.",
+    "type": "craft-plugin",
+    "version": "1.0.0-alpha.1",
+    "require": {
+        "craftcms/cms": "^5.0"
+    },
+    "require-dev": {
+        "craftcms/ecs": "dev-main",
+        "craftcms/phpstan": "dev-main",
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "vaersaagod\\tortugaclient\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "vaersaagod\\tortugaclient\\tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "handle": "tortuga-client",
+        "name": "Tortuga Client",
+        "developer": "Værsågod",
+        "documentationUrl": "",
+        "class": "vaersaagod\\tortugaclient\\TortugaClient",
+        "schemaVersion": "1.0.0",
+        "hasCpSettings": false,
+        "hasCpSection": false
+    },
+    "scripts": {
+        "check-cs": "ecs check --ansi",
+        "fix-cs": "ecs check --ansi --fix",
+        "phpstan": "phpstan --memory-limit=1G",
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": {
+            "php": "8.2"
+        },
+        "allow-plugins": {
+            "yiisoft/yii2-composer": true,
+            "craftcms/plugin-installer": true
+        }
+    }
+}

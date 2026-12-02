@@ -1,0 +1,10 @@
+includes:
+    - vendor/craftcms/phpstan/phpstan.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+    # Craft 3 and 4 support is coming in the same codebase, and Craft 3 runs on
+    # PHP 8.0: no enums, readonly, never, first-class callables or new in initializers.
+    phpVersion: 80000

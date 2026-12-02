@@ -1,0 +1,6 @@
+Listing...
+libssl3/jammy-updates,jammy-security 3.0.2-0ubuntu1.20 amd64 [upgradable from: 3.0.2-0ubuntu1.19]
+openssl/jammy-updates,jammy-security 3.0.2-0ubuntu1.20 amd64 [upgradable from: 3.0.2-0ubuntu1.19]
+php8.3-fpm/jammy 8.3.28-1+ubuntu22.04.1+deb.sury.org+1 amd64 [upgradable from: 8.3.27-1+ubuntu22.04.1+deb.sury.org+1]
+tzdata/jammy-updates 2025c-0ubuntu0.22.04.1 all [upgradable from: 2025b-0ubuntu0.22.04.1]
+libxml2/jammy-infra-security 2.9.13+dfsg-1ubuntu0.7+esm1 amd64 [upgradable from: 2.9.13+dfsg-1ubuntu0.7]

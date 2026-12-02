@@ -1,0 +1,12 @@
+Listing...
+apache2-bin/stable-security 2.4.69-1~deb13u1 arm64 [upgradable from: 2.4.66-1~deb13u2]
+apache2-data/stable-security 2.4.69-1~deb13u1 all [upgradable from: 2.4.66-1~deb13u2]
+apache2-utils/stable-security 2.4.69-1~deb13u1 arm64 [upgradable from: 2.4.66-1~deb13u2]
+apache2/stable-security 2.4.69-1~deb13u1 arm64 [upgradable from: 2.4.66-1~deb13u2]
+base-files/stable 13.8+deb13u7 arm64 [upgradable from: 13.8+deb13u4]
+bash/stable 5.2.37-2+b10 arm64 [upgradable from: 5.2.37-2+b8]
+blackfire-php/any 2026.10.3 arm64 [upgradable from: 2026.4.0]
+blackfire/any 3:2026.10.1 arm64 [upgradable from: 2:2026.4.1]
+bsdutils/stable,stable-security 1:2.41.5-0+deb13u1 arm64 [upgradable from: 1:2.41-5]
+ca-certificates/stable-security 20250419+deb13u1 all [upgradable from: 20250419]
+curl/stable-security 8.14.1-2+deb13u7 arm64 [upgradable from: 8.14.1-2+deb13u2]
