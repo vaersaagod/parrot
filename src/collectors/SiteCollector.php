@@ -57,7 +57,7 @@ class SiteCollector extends Collector
             'craft_version' => Craft::$app->getVersion(),
             'craft_edition' => Compat::editionHandle(),
             'environment' => Compat::environment(),
-            'dev_mode' => (bool)Craft::$app->getConfig()->getGeneral()->devMode,
+            'dev_mode' => Compat::bool(Craft::$app->getConfig()->getGeneral()->devMode),
             'path' => (string)Craft::getAlias('@root'),
             'urls' => [],
             'php' => [
@@ -221,13 +221,13 @@ class SiteCollector extends Collector
         $general = Craft::$app->getConfig()->getGeneral();
 
         return [
-            'security_key_set' => $general->securityKey !== '',
-            'allow_admin_changes' => $general->allowAdminChanges,
+            'security_key_set' => (string)$general->securityKey !== '',
+            'allow_admin_changes' => Compat::bool($general->allowAdminChanges),
             'test_to_email' => Compat::divertsEmail(),
             'is_live' => Craft::$app->getIsLive(),
             'registration_opens_cp' => Compat::registrationOpensControlPanel(),
             // On front-end pages, Craft sends "X-Robots-Tag: none" exactly when this is on
-            'disallow_robots' => $general->disallowRobots,
+            'disallow_robots' => Compat::bool($general->disallowRobots),
         ];
     }
 
@@ -245,7 +245,7 @@ class SiteCollector extends Collector
     {
         $projectConfig = Craft::$app->getProjectConfig();
 
-        if (!$projectConfig->getDoesExternalConfigExist()) {
+        if (!Compat::externalConfigExists()) {
             return null;
         }
 
@@ -277,8 +277,7 @@ class SiteCollector extends Collector
             ->andWhere(['fail' => false, 'timeUpdated' => null])
             ->andWhere('[[timePushed]] + [[delay]] <= :time', ['time' => time()]);
 
-        /** @var \yii\db\Connection $db */
-        $db = $queue->db;
+        $db = Compat::queueDb($queue);
         $oldest = (clone $waiting)->min('timePushed', $db);
 
         return [

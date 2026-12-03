@@ -7,10 +7,11 @@ use craft\db\Connection;
 use craft\helpers\App;
 use craft\models\Update;
 use craft\models\Updates;
+use craft\queue\Queue;
 
 /**
  * The calls that differ between Craft versions, in one place. Supports
- * Craft 4 and 5; Craft 3 gets its branches here too.
+ * Craft 3.6 and later (the first Craft 3 on PHP 8), 4 and 5.
  *
  * Branches check for the method rather than the version, so they also cover
  * methods added partway through a major (Craft 4.4 and 4.15).
@@ -39,6 +40,59 @@ class Compat
         }
 
         return Craft::$app->getEditionHandle();
+    }
+
+    /**
+     * Whether project config files exist (Craft 3 calls them YAML).
+     *
+     * @return bool
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function externalConfigExists(): bool
+    {
+        $projectConfig = Craft::$app->getProjectConfig();
+
+        if (!method_exists($projectConfig, 'getDoesExternalConfigExist')) {
+            return $projectConfig->getDoesYamlExist();
+        }
+
+        return $projectConfig->getDoesExternalConfigExist();
+    }
+
+    /**
+     * The database connection Craft's queue uses: its own in Craft 4 and 5,
+     * the app's in Craft 3.
+     *
+     * @param Queue $queue
+     * @return Connection
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function queueDb(Queue $queue): Connection
+    {
+        if (property_exists($queue, 'db') && $queue->db instanceof Connection) {
+            return $queue->db;
+        }
+
+        return Craft::$app->getDb();
+    }
+
+    /**
+     * A general config setting as a boolean. Craft 3's settings are untyped,
+     * so a value from the environment can still be the string "false".
+     *
+     * @param mixed $value
+     * @return bool
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function bool(mixed $value): bool
+    {
+        return is_bool($value) ? $value : filter_var($value, FILTER_VALIDATE_BOOLEAN);
     }
 
     /**
@@ -137,7 +191,10 @@ class Compat
         $settings = Craft::$app->getProjectConfig()->get('users');
         $edition = self::editionHandle();
 
-        if (!is_array($settings) || $edition === 'solo' || empty($settings['allowPublicRegistration']) || !empty($settings['deactivateByDefault'])) {
+        // Craft 3 calls "deactivate" "suspend"
+        $staysInactive = !empty($settings['deactivateByDefault'] ?? $settings['suspendByDefault'] ?? false);
+
+        if (!is_array($settings) || $edition === 'solo' || empty($settings['allowPublicRegistration']) || $staysInactive) {
             return false;
         }
 

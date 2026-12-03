@@ -1,5 +1,10 @@
 # Release Notes for Parrot
 
+## 1.0.0-alpha.5 - 2026-12-03
+
+### Added
+- Craft 3 support, from Craft 3.6 (the first Craft 3 that runs on PHP 8). Where Craft 3 differs, the plugin uses its names and APIs: `getDoesYamlExist()`, the `suspendByDefault` registration setting, the app's database connection for the queue, and its untyped general config settings, read as booleans.
+
 ## 1.0.0-alpha.4 - 2026-12-03
 
 ### Added

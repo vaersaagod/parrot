@@ -6,7 +6,9 @@ The plugin is **report only**. It never changes the site: no updates, no cache c
 
 ## Requirements
 
-Craft CMS 4 or 5, on any PHP version they run on (8.0.2 and later). Craft 3 support is planned.
+Craft CMS 3.6 or later, 4 or 5, on PHP 8.0 or later.
+
+Craft 3 also runs on PHP 7, which Parrot doesn't. On a Craft 3 site still on PHP 7, Parrot's commands fail, but the site itself is unaffected: only its plugin class is loaded on web requests, and that works on PHP 7. Move the site to PHP 8 first. Composer can't check this for you, since Craft 3 projects usually pin Composer's PHP version to 7.2.5.
 
 ## Installation
 
