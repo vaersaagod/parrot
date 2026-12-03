@@ -2,6 +2,7 @@
     "name": "vaersaagod/tortuga-client",
     "description": "Reports a Craft site's versions, packages and server state to Tortuga, Værsågod's fleet monitoring. Report only: it never changes the site.",
     "type": "craft-plugin",
+    "license": "MIT",
     "require": {
         "craftcms/cms": "^5.0"
     },

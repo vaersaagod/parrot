@@ -107,3 +107,7 @@ composer phpstan    # PHPStan, which also checks PHP 8.0 compatibility
 ```
 
 `scripts/capture-server-sample.sh` captures what the plugin reads on a server (read only), to turn into test fixtures.
+
+## License
+
+MIT. See [LICENSE.md](LICENSE.md).
