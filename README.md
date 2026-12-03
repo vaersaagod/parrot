@@ -12,7 +12,7 @@ Craft CMS 5. Craft 4 and 3 support is planned.
 
 ```bash
 composer require vaersaagod/parrot:^1.0@alpha
-php craft plugin/install parrot
+./craft plugin/install parrot
 ```
 
 ### Switching from Tortuga Client
@@ -20,15 +20,15 @@ php craft plugin/install parrot
 Parrot was called Tortuga Client (`vaersaagod/tortuga-client`) in its first release. The report, the hub and the `TORTUGA_URL` and `TORTUGA_KEY` settings are the same, so only the plugin and its commands change:
 
 ```bash
-php craft plugin/uninstall tortuga-client
+./craft plugin/uninstall tortuga-client
 composer remove vaersaagod/tortuga-client
 composer require vaersaagod/parrot:^1.0@alpha
-php craft plugin/install parrot
+./craft plugin/install parrot
 ```
 
 Commit and deploy, then change `tortuga-client/report` to `parrot/report` in the site's scheduled job and deploy script.
 
-Uninstall before removing the package: once its code is gone, Craft can only remove the old plugin with `php craft plugin/uninstall tortuga-client --force`.
+Uninstall before removing the package: once its code is gone, Craft can only remove the old plugin with `./craft plugin/uninstall tortuga-client --force`.
 
 ## Configuration
 
@@ -61,40 +61,40 @@ return [
 
 1. Create the site in the hub. Its page shows the key once, along with the lines below.
 2. Add `TORTUGA_URL` and `TORTUGA_KEY` to the site's environment in Forge.
-3. Add an hourly Forge scheduled job, run as the site user with the site's own PHP version:
+3. Add an hourly Forge scheduled job, run as the site user:
 
    ```bash
-   php8.3 /home/forge/example.no/craft parrot/report --jitter=600
+   /home/forge/example.no/craft parrot/report --jitter=600
    ```
 
 4. Add this as the last line of the Forge deploy script:
 
    ```bash
-   $FORGE_PHP craft parrot/report --deploy || true
+   ./craft parrot/report --deploy || true
    ```
 
-5. Check the setup by running `php8.3 craft parrot/report/test` in the site's folder on the server.
+5. Check the setup by running `./craft parrot/report/test` in the site's folder on the server.
 
-Use the site's own PHP binary (`php8.3`, `$FORGE_PHP`), not plain `php`: the command line PHP can be a different version from the one serving the site.
+`craft` runs with the server's `php`. Forge servers have one PHP version installed, so that is the site's. On a server with several, start the commands with the site's binary (`php8.3 craft …`); the hub flags a site whose cron job runs another PHP than its website.
 
 ## Commands
 
 ```bash
 # Send the report (hourly from cron); --jitter=600 first waits up to 10 minutes,
 # so the sites on a server don't all report at the same moment
-php craft parrot/report --jitter=600
+./craft parrot/report --jitter=600
 
 # Send a deploy report, with the commit, branch and author from Forge's deploy script
-php craft parrot/report --deploy
+./craft parrot/report --deploy
 
 # Send a report now and explain any problem, to check the setup
-php craft parrot/report/test
+./craft parrot/report/test
 
 # Print the report as JSON without sending it
-php craft parrot/report/preview
+./craft parrot/report/preview
 
 # Leave out the full package lists, as in a normal report
-php craft parrot/report/preview --without-lists
+./craft parrot/report/preview --without-lists
 ```
 
 Without `TORTUGA_URL` and `TORTUGA_KEY`, `parrot/report` sends nothing and exits successfully, so local copies of a site stay quiet. When a report can't be sent, the reason is printed and written to Craft's log, and the next hourly report tries again.
