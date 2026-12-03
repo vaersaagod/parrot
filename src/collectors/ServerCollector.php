@@ -7,8 +7,10 @@ use RuntimeException;
 
 /**
  * The server section: OS, kernel, uptime, reboot-required, installed Debian
- * packages, pending upgrades and other Craft installs. Everything is read as
- * the site's own (unprivileged) user; nothing needs root.
+ * packages, pending upgrades, apt sources and when apt last refreshed its
+ * package lists, free disk space, the PHP-FPM configuration (PhpFpmCollector)
+ * and other Craft installs. Everything is read
+ * as the site's own (unprivileged) user; nothing needs root.
  *
  * Plain PHP with no Craft dependencies. `$root` and `$aptLister` let the
  * tests point it at fixture files instead of the real server.
@@ -18,6 +20,32 @@ use RuntimeException;
  */
 class ServerCollector extends Collector
 {
+    // Const Properties
+    // =========================================================================
+
+    /**
+     * @var string[] Where free disk space is measured: the system, the sites and
+     * MySQL's data. Paths on the same filesystem are reported once, under the
+     * first of them.
+     */
+    public const DISK_PATHS = ['/', '/home', '/var/lib/mysql'];
+
+    /**
+     * @var int Free space is rounded down to this (100 MB). The hub stores a
+     * report's content once for every report that is identical, so a value
+     * that changes every hour would make every report take its own space.
+     */
+    public const DISK_FREE_ROUNDING_BYTES = 104857600;
+
+    /**
+     * @var string Touched after every `apt update` where all repositories were
+     * fetched without errors (APT::Update::Post-Invoke-Success in
+     * /etc/apt/apt.conf.d/15update-stamp, from update-notifier-common). A
+     * repository that has gone away or whose signing key has expired makes
+     * every update fail, and this file stops being touched.
+     */
+    public const APT_UPDATE_SUCCESS_STAMP = '/var/lib/apt/periodic/update-success-stamp';
+
     // Private Properties
     // =========================================================================
 
@@ -86,6 +114,10 @@ class ServerCollector extends Collector
         $this->addIfCollected($data, 'reboot_required', 'server.reboot-required', fn() => $this->_rebootRequired());
         $this->addIfCollected($data, 'dpkg', 'server.dpkg', fn() => $this->_dpkg());
         $this->addIfCollected($data, 'upgrades', 'server.upgrades', fn() => $this->_upgrades());
+        $this->addIfCollected($data, 'apt_sources', 'server.apt-sources', fn() => $this->_aptSources());
+        $this->addIfCollected($data, 'apt_lists_updated_at', 'server.apt-lists-updated', fn() => $this->_aptListsUpdatedAt());
+        $this->addIfCollected($data, 'disks', 'server.disks', fn() => $this->_disks());
+        $this->addIfCollected($data, 'php_fpm', 'server.php-fpm', fn() => $this->_phpFpm());
         $this->addIfCollected($data, 'craft_installs', 'server.craft-installs', fn() => $this->_craftInstalls());
 
         return $data;
@@ -161,8 +193,123 @@ class ServerCollector extends Collector
         return $upgrades;
     }
 
+    /**
+     * Parses an apt sources file into its enabled binary repositories, one
+     * entry per URI and suite. Source-code repositories (deb-src), disabled
+     * entries and comments are left out.
+     *
+     * Two formats: one line per repository in sources.list and *.list
+     * ("deb [signed-by=…] https://nginx.org/packages/ubuntu noble nginx"), and
+     * deb822 stanzas in *.sources ("Types:", "URIs:", "Suites:", …), which
+     * Ubuntu uses since 24.04.
+     *
+     * @param string $contents
+     * @param bool $isDeb822 true for a *.sources file
+     * @return array<int, array{uri: string, suite: string, components: string[]}>
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseAptSources(string $contents, bool $isDeb822): array
+    {
+        if ($isDeb822) {
+            return self::_parseDeb822Sources($contents);
+        }
+
+        $sources = [];
+
+        foreach (explode("\n", $contents) as $line) {
+            $line = trim((string)preg_replace('/#.*$/', '', $line));
+
+            if (!preg_match('/^deb\s+(?:\[[^\]]*\]\s*)?(\S+)\s+(\S+)(.*)$/', $line, $matches)) {
+                continue;
+            }
+
+            $sources[] = self::_source($matches[1], $matches[2], self::_words($matches[3]));
+        }
+
+        return $sources;
+    }
+
     // Private Methods
     // =========================================================================
+
+    /**
+     * Parses deb822 stanzas (see parseAptSources()).
+     *
+     * @param string $contents
+     * @return array<int, array{uri: string, suite: string, components: string[]}>
+     */
+    private static function _parseDeb822Sources(string $contents): array
+    {
+        // A comment line doesn't end a stanza; only a blank line does
+        $lines = array_filter(explode("\n", $contents), fn(string $line) => !str_starts_with(ltrim($line), '#'));
+        $sources = [];
+
+        foreach (preg_split('/\n\s*\n/', implode("\n", $lines)) ?: [] as $stanza) {
+            $fields = [];
+            $field = null;
+
+            foreach (explode("\n", $stanza) as $line) {
+                if (preg_match('/^([A-Za-z0-9-]+):(.*)$/', $line, $matches)) {
+                    $field = strtolower($matches[1]);
+                    $fields[$field] = trim($matches[2]);
+                    continue;
+                }
+
+                // A value can continue on indented lines
+                if ($field !== null && preg_match('/^\s+\S/', $line)) {
+                    $fields[$field] .= ' ' . trim($line);
+                }
+            }
+
+            $isEnabled = !in_array(strtolower($fields['enabled'] ?? 'yes'), ['no', 'false', 'off', '0', 'disable', 'without'], true);
+
+            if (!$isEnabled || !in_array('deb', self::_words($fields['types'] ?? ''), true)) {
+                continue;
+            }
+
+            $components = self::_words($fields['components'] ?? '');
+
+            foreach (self::_words($fields['uris'] ?? '') as $uri) {
+                foreach (self::_words($fields['suites'] ?? '') as $suite) {
+                    $sources[] = self::_source($uri, $suite, $components);
+                }
+            }
+        }
+
+        return $sources;
+    }
+
+    /**
+     * One repository. The URI loses any user name, password, query and
+     * fragment, which is where private repositories keep their credentials.
+     *
+     * @param string $uri
+     * @param string $suite
+     * @param string[] $components
+     * @return array{uri: string, suite: string, components: string[]}
+     */
+    private static function _source(string $uri, string $suite, array $components): array
+    {
+        $uri = (string)preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', $uri);
+        $uri = (string)preg_replace('/[?#].*$/', '', $uri);
+
+        return [
+            'uri' => rtrim($uri, '/'),
+            'suite' => $suite,
+            'components' => $components,
+        ];
+    }
+
+    /**
+     * @param string $value
+     * @return string[]
+     */
+    private static function _words(string $value): array
+    {
+        return preg_split('/\s+/', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
 
     /**
      * A SHA-256 of /etc/machine-id. The hub uses it to tell which sites share
@@ -326,6 +473,113 @@ class ServerCollector extends Collector
         }
 
         return $output;
+    }
+
+    /**
+     * The repositories in /etc/apt/sources.list and /etc/apt/sources.list.d.
+     *
+     * @return array<int, array{uri: string, suite: string, components: string[]}>
+     */
+    private function _aptSources(): array
+    {
+        // apt only reads *.list and *.sources there; *.save and *.distUpgrade are backups
+        $files = array_filter(
+            glob($this->_root . '/etc/apt/sources.list.d/*') ?: [],
+            fn(string $file) => str_ends_with($file, '.list') || str_ends_with($file, '.sources'),
+        );
+        sort($files);
+
+        $sources = [];
+
+        // sources.list is only a comment on newer releases, and may be gone
+        foreach (array_merge([$this->_root . '/etc/apt/sources.list'], $files) as $file) {
+            if (!file_exists($file)) {
+                continue;
+            }
+
+            $contents = @file_get_contents($file);
+
+            if ($contents === false) {
+                $this->addError('server.apt-sources', 'Could not read ' . substr($file, strlen($this->_root)) . '.');
+                continue;
+            }
+
+            array_push($sources, ...self::parseAptSources($contents, str_ends_with($file, '.sources')));
+        }
+
+        // The same repository can be in more than one file
+        return array_values(array_unique($sources, SORT_REGULAR));
+    }
+
+    /**
+     * When apt last refreshed its package lists from every repository without
+     * errors, or null if it never has (or the stamp isn't used on this system).
+     *
+     * @return string|null
+     */
+    private function _aptListsUpdatedAt(): ?string
+    {
+        $stamp = $this->_root . self::APT_UPDATE_SUCCESS_STAMP;
+
+        if (!file_exists($stamp)) {
+            return null;
+        }
+
+        return gmdate('Y-m-d\TH:i:s\Z', (int)filemtime($stamp));
+    }
+
+    /**
+     * Total and free space on the filesystems holding DISK_PATHS. Free space
+     * is what an unprivileged user can still use, so it reaches 0 while root
+     * still has its reserved blocks.
+     *
+     * @return array<int, array{path: string, total_bytes: int, free_bytes: int}>
+     */
+    private function _disks(): array
+    {
+        $disks = [];
+
+        foreach (self::DISK_PATHS as $path) {
+            $stat = @stat($this->_root . $path);
+
+            if ($stat === false || isset($disks[$stat['dev']])) {
+                continue;
+            }
+
+            $total = disk_total_space($this->_root . $path);
+            $free = disk_free_space($this->_root . $path);
+
+            if ($total === false || $free === false) {
+                continue;
+            }
+
+            $disks[$stat['dev']] = [
+                'path' => $path,
+                'total_bytes' => (int)$total,
+                // Rounded down, so the report doesn't change every hour as logs grow
+                'free_bytes' => (int)$free - (int)$free % self::DISK_FREE_ROUNDING_BYTES,
+            ];
+        }
+
+        return array_values($disks);
+    }
+
+    /**
+     * The PHP-FPM configuration (see PhpFpmCollector), whose errors become
+     * this collector's.
+     *
+     * @return array{hash: string, versions: array<int, array<string, mixed>>}
+     */
+    private function _phpFpm(): array
+    {
+        $collector = new PhpFpmCollector($this->_root);
+        $section = $collector->collect();
+
+        foreach ($collector->getErrors() as $error) {
+            $this->addError($error['collector'], $error['message']);
+        }
+
+        return $section;
     }
 
     /**

@@ -10,11 +10,11 @@ use Psr\Http\Message\ResponseInterface;
 /**
  * Sends a report to the hub's POST /api/v1/reports.
  *
- * The package lists (composer.packages and server.dpkg.packages) are large
- * and rarely change, so the report first goes without them; their hashes are
- * always included. When the hub doesn't know a hash it answers
- * 200 {"need": ["composer", "dpkg"]}, and the report is sent again with
- * those lists. A report that was stored is answered 202 {"report_id": 123}.
+ * The lists (composer.packages, server.dpkg.packages and
+ * server.php_fpm.versions) are large and rarely change, so the report first
+ * goes without them; their hashes are always included. When the hub doesn't
+ * know a hash it answers 200 {"need": ["composer", "dpkg"]}, and the report
+ * is sent again with those lists. A report that was stored is answered 202 {"report_id": 123}.
  *
  * Plain PHP with no Craft dependencies, so it can be unit tested.
  *
@@ -29,7 +29,7 @@ class Sender
     /**
      * @var string[] The lists the hub can ask for
      */
-    public const LISTS = ['composer', 'dpkg'];
+    public const LISTS = ['composer', 'dpkg', 'php_fpm'];
 
     // Private Properties
     // =========================================================================
@@ -117,6 +117,10 @@ class Sender
 
         if (in_array('dpkg', $lists, true)) {
             unset($report['data']['server']['dpkg']['packages']);
+        }
+
+        if (in_array('php_fpm', $lists, true)) {
+            unset($report['data']['server']['php_fpm']['versions']);
         }
 
         return $report;

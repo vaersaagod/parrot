@@ -46,7 +46,21 @@ class SenderTest extends TestCase
         $body = $this->body($request);
         $this->assertSame(['lock_hash' => 'lock-hash'], $body['data']['composer']);
         $this->assertSame(['hash' => 'dpkg-hash'], $body['data']['server']['dpkg']);
+        $this->assertSame(['hash' => 'php-fpm-hash'], $body['data']['server']['php_fpm']);
         $this->assertStringContainsString('"/home/forge/blåbær.no"', (string)$request->getBody(), 'unescaped, as signed');
+    }
+
+    public function testSendsThePhpFpmConfigurationWhenAskedFor(): void
+    {
+        $result = $this->sender(
+            new Response(200, [], '{"need":["php_fpm"]}'),
+            new Response(202, [], '{"report_id":9}'),
+        )->send($this->report());
+
+        $this->assertSame(['report_id' => 9, 'lists' => ['php_fpm']], $result);
+        $second = $this->requests[1]['request'];
+        $this->assertSame($this->report()['data']['server']['php_fpm'], $this->body($second)['data']['server']['php_fpm']);
+        $this->assertSame(['hash' => 'dpkg-hash'], $this->body($second)['data']['server']['dpkg']);
     }
 
     public function testSendsTheListsTheHubAsksFor(): void
@@ -62,6 +76,7 @@ class SenderTest extends TestCase
         [$first, $second] = array_column($this->requests, 'request');
         $this->assertSame($this->report()['data']['server']['dpkg'], $this->body($second)['data']['server']['dpkg']);
         $this->assertSame(['lock_hash' => 'lock-hash'], $this->body($second)['data']['composer'], 'only the list that was asked for');
+        $this->assertSame(['hash' => 'php-fpm-hash'], $this->body($second)['data']['server']['php_fpm'], 'only the list that was asked for');
         $this->assertNotSame($first->getHeaderLine('X-Tortuga-Nonce'), $second->getHeaderLine('X-Tortuga-Nonce'), 'the hub turns away a repeated nonce');
         $this->assertSignedWithTheSecret($second);
     }
@@ -197,6 +212,10 @@ class SenderTest extends TestCase
                     'dpkg' => [
                         'hash' => 'dpkg-hash',
                         'packages' => [['name' => 'nginx', 'architecture' => 'amd64', 'version' => '1.31.9-1~noble']],
+                    ],
+                    'php_fpm' => [
+                        'hash' => 'php-fpm-hash',
+                        'versions' => [['version' => '8.3', 'ini' => ['memory_limit' => '512M'], 'extensions' => [], 'global' => [], 'pools' => []]],
                     ],
                 ],
                 'errors' => [],

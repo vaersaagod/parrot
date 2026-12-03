@@ -152,6 +152,9 @@ class ServerCollectorTest extends TestCase
         // A package adds a line each time it asks for a reboot, so names can repeat
         $this->put('/var/run/reboot-required.pkgs', "linux-image-6.8.0-151-generic\nlinux-base\nlinux-base\n");
         touch($this->root . '/var/run/reboot-required', (int)strtotime('2026-11-25 06:04:12 UTC'));
+        $this->put(ServerCollector::APT_UPDATE_SUCCESS_STAMP, '');
+        touch($this->root . ServerCollector::APT_UPDATE_SUCCESS_STAMP, (int)strtotime('2026-12-02 06:31:07 UTC'));
+        mkdir($this->root . '/var/lib/mysql', 0777, true);
         $this->put('/home/forge/example.no/craft', '');
         $this->put('/home/forge/other.no/current/craft', '');
         $this->put('/home/forge/not-craft.no/index.php', '');
@@ -177,6 +180,26 @@ class ServerCollectorTest extends TestCase
         $this->assertCount(1017, $server['dpkg']['packages']);
         $this->assertCount(63, $server['upgrades']);
         $this->assertSame(['/home/forge/example.no', '/home/forge/other.no/current'], $server['craft_installs']);
+        $this->assertSame('2026-12-02T06:31:07Z', $server['apt_lists_updated_at']);
+        $this->assertSame([], $server['apt_sources']);
+
+        // /, /home and /var/lib/mysql are on one filesystem here, so it's reported once
+        $this->assertCount(1, $server['disks']);
+        $this->assertSame('/', $server['disks'][0]['path']);
+        $this->assertGreaterThan(0, $server['disks'][0]['total_bytes']);
+        $this->assertGreaterThanOrEqual($server['disks'][0]['free_bytes'], $server['disks'][0]['total_bytes']);
+        $this->assertSame(0, $server['disks'][0]['free_bytes'] % ServerCollector::DISK_FREE_ROUNDING_BYTES);
+
+        // No PHP-FPM in the fake root; PhpFpmCollectorTest covers the rest
+        $this->assertSame([], $server['php_fpm']['versions']);
+    }
+
+    public function testHasNoAptListsUpdateTimeWithoutTheStamp(): void
+    {
+        $server = (new ServerCollector(root: $this->root, aptLister: fn() => ''))->collect();
+
+        $this->assertArrayHasKey('apt_lists_updated_at', $server);
+        $this->assertNull($server['apt_lists_updated_at']);
     }
 
     public function testDpkgHashDependsOnPackagesNotOnFileOrder(): void
@@ -227,6 +250,148 @@ class ServerCollectorTest extends TestCase
         $this->put('/var/lib/dpkg/status', $status);
 
         return (new ServerCollector(root: $this->root, aptLister: fn() => ''))->collect()['dpkg']['hash'];
+    }
+
+    /**
+     * The repositories configured on the captured servers, as
+     * "uri suite components". 22.04 has only one-line files; from 24.04 the
+     * Ubuntu archive is in deb822 format (ubuntu.sources).
+     *
+     * @return array<string, array{string, string[]}>
+     */
+    public static function aptSourceCaptures(): array
+    {
+        return [
+            'Ubuntu 22.04' => ['22.04', [
+                'http://mirrors.digitalocean.com/ubuntu jammy main restricted',
+                'http://mirrors.digitalocean.com/ubuntu jammy-updates main restricted',
+                'http://mirrors.digitalocean.com/ubuntu jammy universe',
+                'http://mirrors.digitalocean.com/ubuntu jammy-updates universe',
+                'http://mirrors.digitalocean.com/ubuntu jammy multiverse',
+                'http://mirrors.digitalocean.com/ubuntu jammy-updates multiverse',
+                'http://mirrors.digitalocean.com/ubuntu jammy-backports main restricted universe multiverse',
+                'http://security.ubuntu.com/ubuntu jammy-security main restricted',
+                'http://security.ubuntu.com/ubuntu jammy-security universe',
+                'http://security.ubuntu.com/ubuntu jammy-security multiverse',
+                'https://repos.insights.digitalocean.com/apt/do-agent main main',
+                'https://repos-droplet.digitalocean.com/apt/droplet-agent main main',
+                'https://nginx.org/packages/ubuntu jammy nginx',
+                'https://deb.nodesource.com/node_18.x nodistro main',
+                'https://ppa.launchpadcontent.net/ondrej/php/ubuntu jammy main',
+                'https://packages.sury.org/php jammy main',
+                'https://packages.redis.io/deb jammy main',
+            ]],
+            'Ubuntu 24.04' => ['24.04', [
+                'https://repos.insights.digitalocean.com/apt/do-agent main main',
+                'https://repos-droplet.digitalocean.com/apt/droplet-agent main main',
+                'http://repo.mysql.com/apt/ubuntu noble mysql-8.4-lts mysql-tools',
+                'https://nginx.org/packages/mainline/ubuntu noble nginx',
+                'https://deb.nodesource.com/node_22.x nodistro main',
+                'https://packages.sury.org/php noble main',
+                'https://packages.redis.io/deb noble main',
+                'http://mirrors.digitalocean.com/ubuntu noble main universe restricted multiverse',
+                'http://mirrors.digitalocean.com/ubuntu noble-updates main universe restricted multiverse',
+                'http://mirrors.digitalocean.com/ubuntu noble-backports main universe restricted multiverse',
+                'http://security.ubuntu.com/ubuntu noble-security main universe restricted multiverse',
+            ]],
+            'Ubuntu 26.04' => ['26.04', [
+                'https://nginx.org/packages/mainline/ubuntu resolute nginx',
+                'https://deb.nodesource.com/node_22.x nodistro main',
+                'https://packages.sury.org/php resolute main',
+                'https://packages.redis.io/deb resolute main',
+                'https://mirror.hetzner.com/ubuntu/packages resolute main universe restricted multiverse',
+                'https://mirror.hetzner.com/ubuntu/packages resolute-updates main universe restricted multiverse',
+                'https://mirror.hetzner.com/ubuntu/packages resolute-backports main universe restricted multiverse',
+                'https://mirror.hetzner.com/ubuntu/security resolute-security main universe restricted multiverse',
+            ]],
+        ];
+    }
+
+    /**
+     * @param string[] $expected
+     */
+    #[DataProvider('aptSourceCaptures')]
+    public function testReadsAptSourcesOnRealUbuntuServers(string $release, array $expected): void
+    {
+        if ($release === '22.04') {
+            $this->put('/etc/apt/sources.list', $this->fixture("apt/sources-ubuntu-$release.list"));
+        } else {
+            $this->put('/etc/apt/sources.list.d/captured.list', $this->fixture("apt/sources-ubuntu-$release.list"));
+            $this->put('/etc/apt/sources.list.d/ubuntu.sources', $this->fixture("apt/sources-ubuntu-$release.sources"));
+        }
+
+        // A backup left by add-apt-repository, which apt ignores
+        $this->put('/etc/apt/sources.list.d/old.list.save', "deb http://old.example.com/ubuntu jammy main\n");
+
+        $collector = new ServerCollector(root: $this->root, aptLister: fn() => '');
+        $server = $collector->collect();
+
+        $this->assertNotContains('server.apt-sources', array_column($collector->getErrors(), 'collector'));
+        $this->assertSame($expected, array_map(
+            fn(array $source) => trim("{$source['uri']} {$source['suite']} " . implode(' ', $source['components'])),
+            $server['apt_sources'],
+        ));
+    }
+
+    public function testParsesOneLineAptSources(): void
+    {
+        $sources = ServerCollector::parseAptSources(implode("\n", [
+            '# deb http://commented.example.com/ubuntu noble main',
+            'deb-src http://source.example.com/ubuntu noble main',
+            'deb [ arch=amd64 signed-by=/etc/apt/keyrings/a.gpg ] http://a.example.com/ubuntu/ noble main contrib # stable',
+            'deb https://user:s3cret@private.example.com/apt/?token=abc123 stable main',
+            '',
+        ]), false);
+
+        $this->assertSame([
+            ['uri' => 'http://a.example.com/ubuntu', 'suite' => 'noble', 'components' => ['main', 'contrib']],
+            ['uri' => 'https://private.example.com/apt', 'suite' => 'stable', 'components' => ['main']],
+        ], $sources);
+    }
+
+    public function testParsesDeb822AptSources(): void
+    {
+        $sources = ServerCollector::parseAptSources(<<<'SOURCES'
+            Types: deb deb-src
+            URIs: http://a.example.com/ubuntu http://b.example.com/ubuntu
+            # A comment inside a stanza
+            Suites: noble noble-updates
+            Components: main
+             universe
+
+            Types: deb
+            Enabled: no
+            URIs: http://disabled.example.com/ubuntu
+            Suites: noble
+            Components: main
+
+            Types: deb-src
+            URIs: http://source.example.com/ubuntu
+            Suites: noble
+            Components: main
+
+            types: deb
+            uris: https://flat.example.com/repo/
+            suites: ./
+            SOURCES, true);
+
+        $this->assertSame([
+            ['uri' => 'http://a.example.com/ubuntu', 'suite' => 'noble', 'components' => ['main', 'universe']],
+            ['uri' => 'http://a.example.com/ubuntu', 'suite' => 'noble-updates', 'components' => ['main', 'universe']],
+            ['uri' => 'http://b.example.com/ubuntu', 'suite' => 'noble', 'components' => ['main', 'universe']],
+            ['uri' => 'http://b.example.com/ubuntu', 'suite' => 'noble-updates', 'components' => ['main', 'universe']],
+            ['uri' => 'https://flat.example.com/repo', 'suite' => './', 'components' => []],
+        ], $sources);
+    }
+
+    public function testListsARepositoryOnce(): void
+    {
+        $this->put('/etc/apt/sources.list', "deb https://packages.sury.org/php/ noble main\n");
+        $this->put('/etc/apt/sources.list.d/php.list', "deb [signed-by=/usr/share/keyrings/sury.gpg] https://packages.sury.org/php noble main\n");
+
+        $server = (new ServerCollector(root: $this->root, aptLister: fn() => ''))->collect();
+
+        $this->assertSame([['uri' => 'https://packages.sury.org/php', 'suite' => 'noble', 'components' => ['main']]], $server['apt_sources']);
     }
 
     /**

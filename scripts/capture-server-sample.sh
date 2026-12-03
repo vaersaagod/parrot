@@ -9,8 +9,9 @@
 #
 #   bash capture-server-sample.sh
 #
-# The machine id is not captured. Hostnames and package lists are; there are
-# no secrets in them, but don't commit a capture without looking at it.
+# The machine id is not captured. Hostnames, package lists and the PHP-FPM
+# config are. The FPM config can hold secrets (a Redis password in
+# session.save_path, say), so don't commit a capture without looking at it.
 
 set -u
 
@@ -34,6 +35,10 @@ run reboot-required.txt ls -l --time-style=full-iso /var/run/reboot-required /va
 run reboot-required-pkgs.txt cat /var/run/reboot-required.pkgs
 run apt-sources.txt bash -c 'cat /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null'
 run apt-history-tail.txt tail -n 50 /var/log/apt/history.log
+run apt-periodic.txt ls -l --time-style=full-iso /var/lib/apt/periodic/
+run apt-sources-files.txt bash -c 'for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do echo "== $f"; cat "$f"; done 2>/dev/null'
+run disks.txt df -B1 / /home /var/lib/mysql
+run php-fpm.txt bash -c 'for f in /etc/php/*/fpm/php.ini /etc/php/*/fpm/php-fpm.conf /etc/php/*/fpm/conf.d/*.ini /etc/php/*/fpm/pool.d/*.conf; do echo "== $f"; cat "$f"; done 2>/dev/null'
 run craft-installs.txt bash -c 'ls -d /home/*/*/craft /home/*/*/current/craft 2>/dev/null'
 run php-binaries.txt bash -c 'for php in /usr/bin/php[0-9]*; do echo "$php $($php -r "echo PHP_VERSION;" 2>/dev/null)"; done'
 run php-cli-default.txt php -r 'echo PHP_VERSION, " ", PHP_BINARY, " proc_open: ", function_exists("proc_open") ? "yes" : "no", PHP_EOL;'

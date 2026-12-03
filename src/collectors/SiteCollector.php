@@ -16,22 +16,6 @@ use vaersaagod\tortugaclient\compat\Compat;
  */
 class SiteCollector extends Collector
 {
-    // Const Properties
-    // =========================================================================
-
-    /**
-     * @var string[] The php.ini values worth knowing about. The report is sent
-     * by the CLI, so these are the CLI's values, not PHP-FPM's.
-     */
-    public const INI_KEYS = [
-        'memory_limit',
-        'max_execution_time',
-        'max_input_vars',
-        'post_max_size',
-        'upload_max_filesize',
-        'date.timezone',
-    ];
-
     // Private Properties
     // =========================================================================
 
@@ -69,7 +53,6 @@ class SiteCollector extends Collector
                 'version' => PHP_VERSION,
                 'sapi' => PHP_SAPI,
                 'extensions' => $this->_extensions(),
-                'ini' => $this->_ini(),
             ],
             'database' => [
                 'driver' => $db->getIsMaria() ? 'mariadb' : ($db->getIsPgsql() ? 'pgsql' : 'mysql'),
@@ -168,20 +151,6 @@ class SiteCollector extends Collector
         sort($extensions);
 
         return $extensions;
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function _ini(): array
-    {
-        $values = [];
-
-        foreach (self::INI_KEYS as $key) {
-            $values[$key] = (string)ini_get($key);
-        }
-
-        return $values;
     }
 
     /**

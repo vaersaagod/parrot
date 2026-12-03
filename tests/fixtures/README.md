@@ -7,10 +7,17 @@ Where each file comes from:
   with `scripts/capture-server-sample.sh`. Only these files were kept from
   each capture; nothing in them names a server or a site. The dpkg status
   files are about 1 MB each, so they are gzipped.
+- `apt/sources-ubuntu-*`: the apt sources from the same captures. The
+  capture joined all source files into one, so 24.04 and 26.04 are split back
+  into the one-line entries (`.list`) and Ubuntu's deb822 file (`.sources`).
 - `apt/upgradable-ubuntu-security.txt`: hand-written in Ubuntu's format.
   None of the captured servers had a security update pending (unattended
   upgrades installs them), so there was no real output to use.
 - `*/debian-13*`: real output from a DDEV web container (Debian 13), trimmed.
+- `php-fpm/debian-13`: `/etc/php/8.5/fpm` from the same DDEV container (PHP
+  8.5 from sury), with the `conf.d` symlinks replaced by the files they point
+  to. DDEV changes a few settings (memory_limit, sendmail_path); a capture
+  from a Forge server would be better.
 
 To add a release, run the capture script on a server with it and copy
 `os-release.txt`, `apt-upgradable.txt` and `dpkg-status.txt` (gzipped) from

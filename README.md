@@ -84,14 +84,14 @@ php craft tortuga-client/report/preview --without-lists
 
 Without `TORTUGA_URL` and `TORTUGA_KEY`, `tortuga-client/report` sends nothing and exits successfully, so local copies of a site stay quiet. When a report can't be sent, the reason is printed and written to Craft's log, and the next hourly report tries again.
 
-Reports are signed with the site's key. The package lists are only sent when the hub asks for them, which it does when they have changed; otherwise only their hashes go.
+Reports are signed with the site's key. The package lists and the PHP-FPM configuration are only sent when the hub asks for them, which it does when they have changed; otherwise only their hashes go.
 
 ## What is reported
 
-- **Site:** Craft version and edition, environment, devMode, project path, site URLs, PHP version, extensions and a few php.ini values, database driver and version, Craft's cached update info (critical updates, abandoned plugins) and, on deploys, the commit, branch and author from Forge.
+- **Site:** Craft version and edition, environment, devMode, project path, site URLs, PHP version and extensions (of the command-line PHP that runs the report), database driver and version, Craft's cached update info (critical updates, abandoned plugins) and, on deploys, the commit, branch and author from Forge.
 - **Plugins:** handle, package, version, edition, installed and enabled. Never licence keys.
 - **Composer:** every package and version in `composer.lock`.
-- **Server:** a SHA-256 of `/etc/machine-id` (never the id itself), hostname, OS release, kernel, boot time, whether a reboot is required, installed Debian packages, pending upgrades (`apt list --upgradable`) and the paths of other Craft installs on the server.
+- **Server:** a SHA-256 of `/etc/machine-id` (never the id itself), hostname, OS release, kernel, boot time, whether a reboot is required, installed Debian packages, pending upgrades (`apt list --upgradable`), the apt repositories (without any credentials in their URLs), when apt last refreshed its package lists without errors, free disk space, the PHP-FPM configuration of every installed PHP version (php.ini, conf.d, php-fpm.conf and the pools, read from `/etc/php/*/fpm`; settings that can hold a password or token are sent as `(hidden)`) and the paths of other Craft installs on the server.
 
 No content, users, environment values or secrets are ever sent. Parts that cannot be collected (an apt timeout, an unreadable file) are listed under `errors`, and the rest of the report is sent anyway.
 
