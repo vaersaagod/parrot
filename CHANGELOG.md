@@ -1,5 +1,10 @@
 # Release Notes for Parrot
 
+## 1.0.0-alpha.4 - 2026-12-03
+
+### Added
+- Craft 4 support, from Craft 4.0. Where Craft 4 has no method the plugin uses (`getEditionHandle()` before 4.4, `getIsMaria()` and `UpdateRelease::isCritical()` before 4.15), it does what those methods do.
+
 ## 1.0.0-alpha.3 - 2026-12-03
 
 ### Added

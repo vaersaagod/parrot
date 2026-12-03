@@ -6,7 +6,7 @@ The plugin is **report only**. It never changes the site: no updates, no cache c
 
 ## Requirements
 
-Craft CMS 5. Craft 4 and 3 support is planned.
+Craft CMS 4 or 5, on any PHP version they run on (8.0.2 and later). Craft 3 support is planned.
 
 ## Installation
 

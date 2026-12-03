@@ -3,12 +3,17 @@
 namespace vaersaagod\parrot\compat;
 
 use Craft;
+use craft\db\Connection;
+use craft\helpers\App;
 use craft\models\Update;
 use craft\models\Updates;
 
 /**
- * The calls that differ between Craft versions, in one place. Only the
- * Craft 5 branch exists for now; Craft 4 and 3 get their branches here.
+ * The calls that differ between Craft versions, in one place. Supports
+ * Craft 4 and 5; Craft 3 gets its branches here too.
+ *
+ * Branches check for the method rather than the version, so they also cover
+ * methods added partway through a major (Craft 4.4 and 4.15).
  *
  * @author Værsågod
  * @since 1.0.0
@@ -19,7 +24,7 @@ class Compat
     // =========================================================================
 
     /**
-     * The Craft edition: solo, team, pro or enterprise.
+     * The Craft edition: solo, team (Craft 5), pro or enterprise.
      *
      * @return string|null
      *
@@ -28,7 +33,31 @@ class Compat
      */
     public static function editionHandle(): ?string
     {
+        // getEditionHandle() came in Craft 4.4, and does exactly this
+        if (!method_exists(Craft::$app, 'getEditionHandle')) {
+            return App::editionHandle(Craft::$app->getEdition());
+        }
+
         return Craft::$app->getEditionHandle();
+    }
+
+    /**
+     * Whether the database is MariaDB, which reports itself as MySQL.
+     *
+     * @param Connection $db
+     * @return bool
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function isMariaDb(Connection $db): bool
+    {
+        // getIsMaria() came in Craft 4.15; before that, Craft checked the version string the same way
+        if (!method_exists($db, 'getIsMaria')) {
+            return $db->getIsMysql() && stripos((string)$db->getSchema()->getServerVersion(), 'mariadb') !== false;
+        }
+
+        return $db->getIsMaria();
     }
 
     /**
@@ -144,7 +173,10 @@ class Compat
     private static function _hasCriticalRelease(Update $update, string $installed): bool
     {
         foreach ($update->releases as $release) {
-            if ($release->isCritical($update) && version_compare($release->version, $installed, '>')) {
+            // isCritical() came in Craft 4.15; it reads the same flag and lets plugins overrule it
+            $isCritical = method_exists($release, 'isCritical') ? $release->isCritical($update) : $release->critical;
+
+            if ($isCritical && version_compare($release->version, $installed, '>')) {
                 return true;
             }
         }

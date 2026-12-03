@@ -66,7 +66,7 @@ class SiteCollector extends Collector
                 'extensions' => $this->_extensions(),
             ],
             'database' => [
-                'driver' => $db->getIsMaria() ? 'mariadb' : ($db->getIsPgsql() ? 'pgsql' : 'mysql'),
+                'driver' => Compat::isMariaDb($db) ? 'mariadb' : ($db->getIsPgsql() ? 'pgsql' : 'mysql'),
                 'version' => (string)$db->getServerVersion(),
             ],
             'updates' => null,
