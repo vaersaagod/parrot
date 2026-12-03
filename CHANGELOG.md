@@ -1,5 +1,10 @@
 # Release Notes for Parrot
 
+## 1.0.0-alpha.3 - 2026-12-03
+
+### Added
+- Parrot has an icon: a pirate parrot, shown in the control panel's plugin list.
+
 ## 1.0.0-alpha.2 - 2026-12-03
 
 ### Changed

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<clipPath id="pirate-parrot-1"><path d="M391.79,438.81 V504.5 C391.79,508.64 388.43,512 384.29,512 H127.71 C123.57,512 120.21,508.64 120.21,504.5 V438.81 C120.21,393.12 157.38,355.94 203.07,355.94 H308.93 C354.62,355.94 391.79,393.12 391.79,438.81 Z"/></clipPath>
+<clipPath id="pirate-parrot-2"><path d="M391.79,438.81 V504.5 C391.79,508.64 388.43,512 384.29,512 H127.71 C123.57,512 120.21,508.64 120.21,504.5 V438.81 C120.21,393.12 157.38,355.94 203.07,355.94 H308.93 C354.62,355.94 391.79,393.12 391.79,438.81 Z"/></clipPath>
+<clipPath id="pirate-parrot-3"><path d="M60,330 H214 C178,368 162,440 170,512 H60 Z"/></clipPath>
+<clipPath id="pirate-parrot-4"><path d="M60,330 H214 C178,368 162,440 170,512 H60 Z"/></clipPath>
+<clipPath id="pirate-parrot-5"><path d="M60,330 H232 V396 C232,410 222,420 210,420 C198,420 190,412 188,402 C186,418 176,430 160,430 C144,430 136,420 134,408 C130,422 118,432 100,432 H60 Z"/></clipPath>
+<clipPath id="pirate-parrot-6"><path d="M 452 330 H 298 C 334 368 350 440 342 512 H 452 Z"/></clipPath>
+<clipPath id="pirate-parrot-7"><path d="M 452 330 H 298 C 334 368 350 440 342 512 H 452 Z"/></clipPath>
+<clipPath id="pirate-parrot-8"><path d="M 452 330 H 280 V 396 C 280 410 290 420 302 420 C 314 420 322 412 324 402 C 326 418 336 430 352 430 C 368 430 376 420 378 408 C 382 422 394 432 412 432 H 452 Z"/></clipPath>
+<clipPath id="pirate-parrot-9"><path d="M138,248 A118,118 0 1 0 374,248 A118,118 0 1 0 138,248 Z"/></clipPath>
+<clipPath id="pirate-parrot-10"><path d="M138,248 A118,118 0 1 0 374,248 A118,118 0 1 0 138,248 Z"/></clipPath>
+<clipPath id="pirate-parrot-11"><path d="M160,264 A42,46 0 1 0 244,264 A42,46 0 1 0 160,264 Z"/></clipPath>
+<clipPath id="pirate-parrot-12"><path d="M268,264 A42,46 0 1 0 352,264 A42,46 0 1 0 268,264 Z"/></clipPath>
+<clipPath id="pirate-parrot-13"><path d="M222,270 C222,252 238,242 256,242 C274,242 290,252 290,270 C290,306 276,334 256,354 C236,334 222,306 222,270 Z"/></clipPath>
+<clipPath id="pirate-parrot-14"><path d="M178,150 C178,96 214,62 256,62 C298,62 334,96 334,150 Z"/></clipPath>
+<clipPath id="pirate-parrot-15"><path d="M92,138 C124,164 170,160 202,132 C222,114 238,104 256,104 C274,104 290,114 310,132 C342,160 388,164 420,138 C416,196 344,226 256,226 C168,226 96,196 92,138 Z"/></clipPath>
+<clipPath id="pirate-parrot-16"><path d="M92,138 C124,164 170,160 202,132 C222,114 238,104 256,104 C274,104 290,114 310,132 C342,160 388,164 420,138 C416,196 344,226 256,226 C168,226 96,196 92,138 Z"/></clipPath>
+</defs>
+<path fill="#C21C1C" d="M391.79,438.81 V504.5 C391.79,508.64 388.43,512 384.29,512 H127.71 C123.57,512 120.21,508.64 120.21,504.5 V438.81 C120.21,393.12 157.38,355.94 203.07,355.94 H308.93 C354.62,355.94 391.79,393.12 391.79,438.81 Z"/>
+<g clip-path="url(#pirate-parrot-1)"><path fill="#FB403F" transform="translate(-27.5 0)" d="M391.79,438.81 V504.5 C391.79,508.64 388.43,512 384.29,512 H127.71 C123.57,512 120.21,508.64 120.21,504.5 V438.81 C120.21,393.12 157.38,355.94 203.07,355.94 H308.93 C354.62,355.94 391.79,393.12 391.79,438.81 Z"/></g>
+<g clip-path="url(#pirate-parrot-2)">
+<path fill="#2159AA" d="M60,330 H214 C178,368 162,440 170,512 H60 Z"/>
+<g clip-path="url(#pirate-parrot-4)"><path fill="#2D6CCF" transform="translate(-14 0)" d="M60,330 H214 C178,368 162,440 170,512 H60 Z"/></g>
+<g clip-path="url(#pirate-parrot-3)">
+<path fill="#D69400" d="M60,330 H232 V396 C232,410 222,420 210,420 C198,420 190,412 188,402 C186,418 176,430 160,430 C144,430 136,420 134,408 C130,422 118,432 100,432 H60 Z"/>
+<g clip-path="url(#pirate-parrot-5)"><path fill="#FFB700" transform="translate(-14 0)" d="M60,330 H232 V396 C232,410 222,420 210,420 C198,420 190,412 188,402 C186,418 176,430 160,430 C144,430 136,420 134,408 C130,422 118,432 100,432 H60 Z"/></g>
+</g></g>
+<g clip-path="url(#pirate-parrot-2)">
+<path fill="#2159AA" d="M 452 330 H 298 C 334 368 350 440 342 512 H 452 Z"/>
+<g clip-path="url(#pirate-parrot-7)"><path fill="#2D6CCF" transform="translate(-14 0)" d="M 452 330 H 298 C 334 368 350 440 342 512 H 452 Z"/></g>
+<g clip-path="url(#pirate-parrot-6)">
+<path fill="#D69400" d="M 452 330 H 280 V 396 C 280 410 290 420 302 420 C 314 420 322 412 324 402 C 326 418 336 430 352 430 C 368 430 376 420 378 408 C 382 422 394 432 412 432 H 452 Z"/>
+<g clip-path="url(#pirate-parrot-8)"><path fill="#FFB700" transform="translate(-14 0)" d="M 452 330 H 280 V 396 C 280 410 290 420 302 420 C 314 420 322 412 324 402 C 326 418 336 430 352 430 C 368 430 376 420 378 408 C 382 422 394 432 412 432 H 452 Z"/></g>
+</g></g>
+<g transform="translate(256 366) scale(1.14) translate(-256 -366)">
+<path fill="#C21C1C" d="M138,248 A118,118 0 1 0 374,248 A118,118 0 1 0 138,248 Z"/>
+<g clip-path="url(#pirate-parrot-9)"><path fill="#FB403F" transform="translate(-24 0)" d="M138,248 A118,118 0 1 0 374,248 A118,118 0 1 0 138,248 Z"/></g>
+<path fill="#D9D4D4" d="M160,264 A42,46 0 1 0 244,264 A42,46 0 1 0 160,264 Z"/>
+<g clip-path="url(#pirate-parrot-11)"><path fill="#F0EEEE" transform="translate(-10 0)" d="M160,264 A42,46 0 1 0 244,264 A42,46 0 1 0 160,264 Z"/></g>
+<path fill="#D9D4D4" d="M268,264 A42,46 0 1 0 352,264 A42,46 0 1 0 268,264 Z"/>
+<g clip-path="url(#pirate-parrot-12)"><path fill="#F0EEEE" transform="translate(-10 0)" d="M268,264 A42,46 0 1 0 352,264 A42,46 0 1 0 268,264 Z"/></g>
+<rect fill="#19303F" x="302.5" y="247" width="15" height="20" rx="7.5"/>
+<path fill="#D69400" d="M222,270 C222,252 238,242 256,242 C274,242 290,252 290,270 C290,306 276,334 256,354 C236,334 222,306 222,270 Z"/>
+<g clip-path="url(#pirate-parrot-13)"><path fill="#FFB700" transform="translate(-12 0)" d="M222,270 C222,252 238,242 256,242 C274,242 290,252 290,270 C290,306 276,334 256,354 C236,334 222,306 222,270 Z"/></g>
+<circle fill="#D69400" cx="245" cy="258" r="3.5"/><circle fill="#D69400" cx="267" cy="258" r="3.5"/>
+<g clip-path="url(#pirate-parrot-10)"><path d="M120,281 L400,198" stroke="#35343F" stroke-width="8" stroke-linecap="round" fill="none"/></g>
+<ellipse fill="#35343F" cx="202" cy="258" rx="30" ry="26" transform="rotate(-16 202 258)"/>
+<path fill="#2A2933" d="M178,150 C178,96 214,62 256,62 C298,62 334,96 334,150 Z"/>
+<g clip-path="url(#pirate-parrot-14)"><path fill="#35343F" transform="translate(-16 0)" d="M178,150 C178,96 214,62 256,62 C298,62 334,96 334,150 Z"/></g>
+<path fill="#35343F" d="M92,138 C124,164 170,160 202,132 C222,114 238,104 256,104 C274,104 290,114 310,132 C342,160 388,164 420,138 C416,196 344,226 256,226 C168,226 96,196 92,138 Z"/>
+<g clip-path="url(#pirate-parrot-15)"><path fill="#484655" transform="translate(-24 0)" d="M92,138 C124,164 170,160 202,132 C222,114 238,104 256,104 C274,104 290,114 310,132 C342,160 388,164 420,138 C416,196 344,226 256,226 C168,226 96,196 92,138 Z"/></g>
+<g clip-path="url(#pirate-parrot-16)"><path d="M92,138 C124,164 170,160 202,132 C222,114 238,104 256,104 C274,104 290,114 310,132 C342,160 388,164 420,138" stroke="#FFB700" stroke-width="22" fill="none"/></g>
+<g transform="rotate(32 256 172)" fill="#F0EEEE"><rect x="228" y="168" width="56" height="8" rx="4"/><circle cx="228" cy="167" r="5"/><circle cx="228" cy="177" r="5"/><circle cx="284" cy="167" r="5"/><circle cx="284" cy="177" r="5"/></g>
+<g transform="rotate(-32 256 172)" fill="#F0EEEE"><rect x="228" y="168" width="56" height="8" rx="4"/><circle cx="228" cy="167" r="5"/><circle cx="228" cy="177" r="5"/><circle cx="284" cy="167" r="5"/><circle cx="284" cy="177" r="5"/></g>
+<circle fill="#F0EEEE" cx="256" cy="160" r="16"/>
+<rect fill="#F0EEEE" x="246" y="166" width="20" height="16" rx="5"/>
+<circle fill="#484655" cx="250" cy="160" r="4.5"/><circle fill="#484655" cx="262" cy="160" r="4.5"/>
+</g>
+</svg>
