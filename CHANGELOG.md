@@ -1,5 +1,10 @@
 # Release Notes for Parrot
 
+## 1.0.0-alpha.6 - 2026-12-03
+
+### Added
+- The composer section includes what the project's `composer.json` requires (`require` and `require-dev`, without platform requirements), so the hub can tell the root dependencies (Craft, plugins and project packages) from the packages that come with them.
+
 ## 1.0.0-alpha.5 - 2026-12-03
 
 ### Added

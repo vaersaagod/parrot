@@ -24,6 +24,38 @@ class ComposerCollectorTest extends TestCase
         $this->assertSame(['dev_packages_installed' => true, 'differences' => []], $composer['installed']);
     }
 
+    public function testListsTheProjectsOwnRequirements(): void
+    {
+        $composer = (new ComposerCollector(dirname(__DIR__) . '/composer.lock', require dirname(__DIR__) . '/vendor/composer/installed.php'))->collect();
+
+        $this->assertSame(['name' => 'craftcms/cms', 'constraint' => '^3.6.0 || ^4.0.0 || ^5.0.0', 'dev' => false], $composer['root'][0]);
+        $this->assertContains('phpunit/phpunit', array_column(array_filter($composer['root'], fn(array $package) => $package['dev']), 'name'));
+    }
+
+    public function testLeavesPlatformRequirementsOutOfTheRootRequirements(): void
+    {
+        $requirements = ComposerCollector::parseRootRequirements((string)json_encode([
+            'require' => [
+                'php' => '^8.2',
+                'ext-gd' => '*',
+                'composer-plugin-api' => '^2.0',
+                'craftcms/cms' => '^5.8',
+                'vaersaagod/seomate' => '^3.1',
+                'vlucas/phpdotenv' => '^5.4',
+            ],
+            'require-dev' => [
+                'yiisoft/yii2-shell' => '^2.0.3',
+            ],
+        ]));
+
+        $this->assertSame([
+            ['name' => 'craftcms/cms', 'constraint' => '^5.8', 'dev' => false],
+            ['name' => 'vaersaagod/seomate', 'constraint' => '^3.1', 'dev' => false],
+            ['name' => 'vlucas/phpdotenv', 'constraint' => '^5.4', 'dev' => false],
+            ['name' => 'yiisoft/yii2-shell', 'constraint' => '^2.0.3', 'dev' => true],
+        ], $requirements);
+    }
+
     public function testListsWhatDiffersBetweenTheLockFileAndVendor(): void
     {
         $locked = [

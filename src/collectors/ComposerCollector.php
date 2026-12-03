@@ -3,11 +3,16 @@
 namespace vaersaagod\parrot\collectors;
 
 use Composer\InstalledVersions;
+use JsonException;
 use RuntimeException;
 
 /**
  * The composer section: every package in composer.lock, and a hash of the
  * lock file so the hub only needs the full list when it changed.
+ *
+ * `root` lists what the project's own composer.json requires (Craft, the
+ * plugins and project packages): the packages the team updates directly.
+ * Everything else in the lock file comes with one of those.
  *
  * It also compares the lock file with what is installed in vendor, which is
  * the code that actually runs: after a deploy whose `composer install`
@@ -81,9 +86,38 @@ class ComposerCollector extends Collector
             'packages' => $packages,
         ];
 
+        $this->addIfCollected($data, 'root', 'composer.root', fn() => self::parseRootRequirements($this->_readComposerJson()));
         $this->addIfCollected($data, 'installed', 'composer.installed', fn() => self::compareInstalled($packages, $this->_installed ?? self::_readInstalled()));
 
         return $data;
+    }
+
+    /**
+     * The packages a composer.json requires, with their constraints, from
+     * `require` and then `require-dev`. Platform requirements (php, ext-*,
+     * lib-*, composer-plugin-api) are left out: they aren't packages.
+     *
+     * @param string $contents
+     * @return array<int, array{name: string, constraint: string, dev: bool}>
+     * @throws JsonException if it isn't valid JSON
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseRootRequirements(string $contents): array
+    {
+        $composer = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+        $requirements = [];
+
+        foreach (['require' => false, 'require-dev' => true] as $key => $isDev) {
+            foreach ((array)($composer[$key] ?? []) as $name => $constraint) {
+                if (is_string($name) && str_contains($name, '/') && is_string($constraint)) {
+                    $requirements[] = ['name' => $name, 'constraint' => $constraint, 'dev' => $isDev];
+                }
+            }
+        }
+
+        return $requirements;
     }
 
     /**
@@ -145,6 +179,24 @@ class ComposerCollector extends Collector
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The project's composer.json, next to composer.lock.
+     *
+     * @return string
+     * @throws RuntimeException if it can't be read
+     */
+    private function _readComposerJson(): string
+    {
+        $path = dirname($this->_lockPath) . '/composer.json';
+        $contents = @file_get_contents($path);
+
+        if ($contents === false) {
+            throw new RuntimeException("Could not read {$path}.");
+        }
+
+        return $contents;
+    }
 
     /**
      * The installed data of the project itself (the dataset with the root
