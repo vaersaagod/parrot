@@ -1,6 +1,6 @@
 # Release Notes for Tortuga Client
 
-## Unreleased
+## 1.0.0-alpha.1 - 2026-12-03
 
 ### Added
 - Initial release: `tortuga-client/report/preview` prints the report the plugin will send to the Tortuga hub.
