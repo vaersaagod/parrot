@@ -44,10 +44,13 @@ class PhpFpmCollector extends Collector
     public const SECRET_NAME_PATTERN = '/(pass|pwd|(^|[._])pw$|secret|token|licen[cs]e|api_?key|auth|dsn|credential)/i';
 
     /**
-     * @var string Values that contain credentials, like a Redis session.save_path
-     * of "tcp://127.0.0.1:6379?auth=…" or a URL with a user name and password
+     * @var string Values that can contain credentials: anything with a URL
+     * scheme or a query string. That covers a Redis session.save_path in all
+     * its forms ("tcp://…?auth=…", "127.0.0.1:6379?auth[]=user&auth[]=…") and
+     * URLs with a user name and password, without trying to recognise every
+     * way of writing a password. Plain paths stay visible.
      */
-    public const SECRET_VALUE_PATTERN = '#(://[^/\s@]*@|[?&;](auth|pass|password|pwd|secret|token|key)=)#i';
+    public const SECRET_VALUE_PATTERN = '#(://|\?)#';
 
     // Private Properties
     // =========================================================================

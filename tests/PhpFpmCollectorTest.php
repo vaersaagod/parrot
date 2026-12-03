@@ -132,6 +132,25 @@ class PhpFpmCollectorTest extends TestCase
         $this->assertSame(PhpFpmCollector::HIDDEN, $config['pools'][0]['ini']['mysqli.default_pw']);
     }
 
+    public function testHidesConnectionStringsHoweverTheyAreWritten(): void
+    {
+        $settings = PhpFpmCollector::redact([
+            'a' => 'tcp://127.0.0.1:6379?auth=hunter2',
+            'b' => 'tcp://127.0.0.1:6379?weight=1&auth[]=forge&auth[]=hunter2',
+            'c' => '127.0.0.1:6379?prefix=sess_&redis_password=hunter2',
+            'd' => 'unix:///run/redis/redis.sock?persistent=1&auth=hunter2',
+            'e' => 'https://forge:hunter2@example.com/',
+            'session.save_path' => '/var/lib/php/sessions',
+            'include_path' => '.:/usr/share/php',
+            'error_reporting' => 'E_ALL & ~E_DEPRECATED',
+        ]);
+
+        $this->assertStringNotContainsString('hunter2', (string)json_encode($settings));
+        $this->assertSame('/var/lib/php/sessions', $settings['session.save_path']);
+        $this->assertSame('.:/usr/share/php', $settings['include_path']);
+        $this->assertSame('E_ALL & ~E_DEPRECATED', $settings['error_reporting']);
+    }
+
     public function testReportsTheRestWhenAFileCannotBeRead(): void
     {
         $this->putVersion('8.3', php: "memory_limit = 256M\n");
