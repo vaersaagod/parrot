@@ -1,9 +1,9 @@
 <?php
 
-namespace vaersaagod\tortugaclient\tests;
+namespace vaersaagod\parrot\tests;
 
 use PHPUnit\Framework\TestCase;
-use vaersaagod\tortugaclient\collectors\ComposerCollector;
+use vaersaagod\parrot\collectors\ComposerCollector;
 
 /**
  * composer.lock, and how it compares with what is installed in vendor.

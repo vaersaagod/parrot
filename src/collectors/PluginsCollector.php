@@ -1,6 +1,6 @@
 <?php
 
-namespace vaersaagod\tortugaclient\collectors;
+namespace vaersaagod\parrot\collectors;
 
 use Craft;
 

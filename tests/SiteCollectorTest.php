@@ -1,13 +1,13 @@
 <?php
 
-namespace vaersaagod\tortugaclient\tests;
+namespace vaersaagod\parrot\tests;
 
 use PHPUnit\Framework\TestCase;
-use vaersaagod\tortugaclient\collectors\SiteCollector;
+use vaersaagod\parrot\collectors\SiteCollector;
 
 /**
  * The parts of the site section that don't need a running Craft. The rest
- * is tried against a real Craft install with tortuga-client/report/preview.
+ * is tried against a real Craft install with parrot/report/preview.
  */
 class SiteCollectorTest extends TestCase
 {

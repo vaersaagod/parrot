@@ -1,17 +1,17 @@
 <?php
 
-namespace vaersaagod\tortugaclient;
+namespace vaersaagod\parrot;
 
 use craft\base\Model;
 use craft\base\Plugin;
 
-use vaersaagod\tortugaclient\models\Settings;
-use vaersaagod\tortugaclient\services\Reports;
+use vaersaagod\parrot\models\Settings;
+use vaersaagod\parrot\services\Reports;
 
 use yii\base\InvalidConfigException;
 
 /**
- * Tortuga Client plugin
+ * Parrot plugin
  *
  * Collects a site's versions, packages and server state and reports them to
  * Tortuga, Værsågod's fleet monitoring hub. It is report only: it never
@@ -22,7 +22,7 @@ use yii\base\InvalidConfigException;
  * Craft 4 and 5 and untyped in Craft 3, so redeclaring them is fatal on one
  * side, and the plugin is meant to support all three.
  *
- * @method static TortugaClient getInstance()
+ * @method static Parrot getInstance()
  * @method Settings getSettings()
  *
  * @property-read Reports $reports
@@ -30,7 +30,7 @@ use yii\base\InvalidConfigException;
  * @author Værsågod
  * @since 1.0.0
  */
-class TortugaClient extends Plugin
+class Parrot extends Plugin
 {
     // Public Methods
     // =========================================================================

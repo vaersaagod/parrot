@@ -1,5 +1,5 @@
 {
-    "name": "vaersaagod/tortuga-client",
+    "name": "vaersaagod/parrot",
     "description": "Reports a Craft site's versions, packages and server state to Tortuga, Værsågod's fleet monitoring. Report only: it never changes the site.",
     "type": "craft-plugin",
     "license": "MIT",
@@ -13,20 +13,20 @@
     },
     "autoload": {
         "psr-4": {
-            "vaersaagod\\tortugaclient\\": "src/"
+            "vaersaagod\\parrot\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "vaersaagod\\tortugaclient\\tests\\": "tests/"
+            "vaersaagod\\parrot\\tests\\": "tests/"
         }
     },
     "extra": {
-        "handle": "tortuga-client",
-        "name": "Tortuga Client",
+        "handle": "parrot",
+        "name": "Parrot",
         "developer": "Værsågod",
-        "documentationUrl": "https://github.com/vaersaagod/tortuga-client/blob/main/README.md",
-        "class": "vaersaagod\\tortugaclient\\TortugaClient",
+        "documentationUrl": "https://github.com/vaersaagod/parrot/blob/main/README.md",
+        "class": "vaersaagod\\parrot\\Parrot",
         "schemaVersion": "1.0.0",
         "hasCpSettings": false,
         "hasCpSection": false

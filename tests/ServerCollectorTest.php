@@ -1,10 +1,10 @@
 <?php
 
-namespace vaersaagod\tortugaclient\tests;
+namespace vaersaagod\parrot\tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use vaersaagod\tortugaclient\collectors\ServerCollector;
+use vaersaagod\parrot\collectors\ServerCollector;
 
 /**
  * The server collector against fixture files, with a fake filesystem root.
@@ -15,7 +15,7 @@ class ServerCollectorTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir() . '/tortuga-client-test-' . bin2hex(random_bytes(4));
+        $this->root = sys_get_temp_dir() . '/parrot-test-' . bin2hex(random_bytes(4));
         mkdir($this->root, 0777, true);
     }
 

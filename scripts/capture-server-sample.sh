@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Captures what the Tortuga Client plugin reads on a server, so the plugin's
+# Captures what the Parrot plugin reads on a server, so the plugin's
 # tests can use real data from each Ubuntu release we run.
 #
 # Read only: it changes nothing on the server. Run it as the forge user (the

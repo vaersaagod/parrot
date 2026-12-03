@@ -1,6 +1,6 @@
 <?php
 
-namespace vaersaagod\tortugaclient\collectors;
+namespace vaersaagod\parrot\collectors;
 
 use Craft;
 use craft\db\Query;
@@ -8,7 +8,7 @@ use craft\elements\User;
 use craft\helpers\App;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
 use craft\queue\Queue;
-use vaersaagod\tortugaclient\compat\Compat;
+use vaersaagod\parrot\compat\Compat;
 
 /**
  * The site section: Craft, PHP and database versions, devMode, site URLs,

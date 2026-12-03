@@ -1,11 +1,11 @@
 <?php
 
-namespace vaersaagod\tortugaclient\tests;
+namespace vaersaagod\parrot\tests;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use vaersaagod\tortugaclient\transport\Signer;
+use vaersaagod\parrot\transport\Signer;
 
 /**
  * Request signing, which has to match the hub's App\Reports\ReportSignature.

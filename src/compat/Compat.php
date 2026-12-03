@@ -1,6 +1,6 @@
 <?php
 
-namespace vaersaagod\tortugaclient\compat;
+namespace vaersaagod\parrot\compat;
 
 use Craft;
 use craft\models\Update;

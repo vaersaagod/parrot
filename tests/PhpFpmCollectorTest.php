@@ -1,9 +1,9 @@
 <?php
 
-namespace vaersaagod\tortugaclient\tests;
+namespace vaersaagod\parrot\tests;
 
 use PHPUnit\Framework\TestCase;
-use vaersaagod\tortugaclient\collectors\PhpFpmCollector;
+use vaersaagod\parrot\collectors\PhpFpmCollector;
 
 /**
  * The PHP-FPM configuration, from a real Debian layout and from small
@@ -15,7 +15,7 @@ class PhpFpmCollectorTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir() . '/tortuga-client-test-' . bin2hex(random_bytes(4));
+        $this->root = sys_get_temp_dir() . '/parrot-test-' . bin2hex(random_bytes(4));
         mkdir($this->root, 0777, true);
     }
 

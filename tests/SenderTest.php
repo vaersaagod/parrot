@@ -1,6 +1,6 @@
 <?php
 
-namespace vaersaagod\tortugaclient\tests;
+namespace vaersaagod\parrot\tests;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
@@ -12,9 +12,9 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
-use vaersaagod\tortugaclient\transport\HubException;
-use vaersaagod\tortugaclient\transport\Sender;
-use vaersaagod\tortugaclient\transport\Signer;
+use vaersaagod\parrot\transport\HubException;
+use vaersaagod\parrot\transport\Sender;
+use vaersaagod\parrot\transport\Signer;
 
 /**
  * Sending reports, against canned hub responses.

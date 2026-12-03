@@ -1,6 +1,6 @@
 <?php
 
-namespace vaersaagod\tortugaclient\services;
+namespace vaersaagod\parrot\services;
 
 use Craft;
 use craft\base\Component;
@@ -11,15 +11,15 @@ use InvalidArgumentException;
 use JsonException;
 use Throwable;
 
-use vaersaagod\tortugaclient\collectors\Collector;
-use vaersaagod\tortugaclient\collectors\ComposerCollector;
-use vaersaagod\tortugaclient\collectors\PluginsCollector;
-use vaersaagod\tortugaclient\collectors\ServerCollector;
-use vaersaagod\tortugaclient\collectors\SiteCollector;
-use vaersaagod\tortugaclient\TortugaClient;
-use vaersaagod\tortugaclient\transport\HubException;
-use vaersaagod\tortugaclient\transport\Sender;
-use vaersaagod\tortugaclient\transport\Signer;
+use vaersaagod\parrot\collectors\Collector;
+use vaersaagod\parrot\collectors\ComposerCollector;
+use vaersaagod\parrot\collectors\PluginsCollector;
+use vaersaagod\parrot\collectors\ServerCollector;
+use vaersaagod\parrot\collectors\SiteCollector;
+use vaersaagod\parrot\Parrot;
+use vaersaagod\parrot\transport\HubException;
+use vaersaagod\parrot\transport\Sender;
+use vaersaagod\parrot\transport\Signer;
 
 use yii\base\InvalidConfigException;
 
@@ -73,7 +73,7 @@ class Reports extends Component
      */
     public function build(string $trigger, bool $withLists = true): array
     {
-        $settings = TortugaClient::getInstance()->getSettings();
+        $settings = Parrot::getInstance()->getSettings();
         $errors = [];
 
         $data = [
@@ -91,7 +91,7 @@ class Reports extends Component
 
         $report = [
             'schema_version' => self::SCHEMA_VERSION,
-            'plugin_version' => TortugaClient::getInstance()->getVersion(),
+            'plugin_version' => Parrot::getInstance()->getVersion(),
             'trigger' => $trigger,
             'generated_at' => (new DateTime('now', new DateTimeZone('UTC')))->format(DATE_ATOM),
             'data' => $data,
@@ -111,7 +111,7 @@ class Reports extends Component
      */
     public function isConfigured(): bool
     {
-        $settings = TortugaClient::getInstance()->getSettings();
+        $settings = Parrot::getInstance()->getSettings();
 
         return $settings->hubUrl !== null && $settings->key !== null;
     }
@@ -149,7 +149,7 @@ class Reports extends Component
      */
     public function getHubUrl(): string
     {
-        $hubUrl = TortugaClient::getInstance()->getSettings()->hubUrl;
+        $hubUrl = Parrot::getInstance()->getSettings()->hubUrl;
 
         if ($hubUrl === null) {
             throw new InvalidConfigException('TORTUGA_URL is not set.');
@@ -171,7 +171,7 @@ class Reports extends Component
      */
     public function getSigner(): Signer
     {
-        $key = TortugaClient::getInstance()->getSettings()->key;
+        $key = Parrot::getInstance()->getSettings()->key;
 
         if ($key === null) {
             throw new InvalidConfigException('TORTUGA_KEY is not set.');

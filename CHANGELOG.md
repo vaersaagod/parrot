@@ -1,6 +1,13 @@
-# Release Notes for Tortuga Client
+# Release Notes for Parrot
+
+## 1.0.0-alpha.2 - 2026-12-03
+
+### Changed
+- Renamed from Tortuga Client to Parrot: the package is `vaersaagod/parrot`, the plugin handle `parrot` and the commands `parrot/report`, `parrot/report/test` and `parrot/report/preview`. The report and the `TORTUGA_URL` and `TORTUGA_KEY` settings are unchanged. To switch a site, see "Switching from Tortuga Client" in the README.
 
 ## 1.0.0-alpha.1 - 2026-12-03
+
+Released as `vaersaagod/tortuga-client` (Tortuga Client), with the commands under `tortuga-client/`.
 
 ### Added
 - Initial release: `tortuga-client/report/preview` prints the report the plugin will send to the Tortuga hub.

@@ -1,6 +1,6 @@
 <?php
 
-namespace vaersaagod\tortugaclient\console\controllers;
+namespace vaersaagod\parrot\console\controllers;
 
 use Craft;
 use craft\console\Controller;
@@ -9,9 +9,9 @@ use craft\helpers\Json;
 
 use JsonException;
 
-use vaersaagod\tortugaclient\services\Reports;
-use vaersaagod\tortugaclient\TortugaClient;
-use vaersaagod\tortugaclient\transport\HubException;
+use vaersaagod\parrot\Parrot;
+use vaersaagod\parrot\services\Reports;
+use vaersaagod\parrot\transport\HubException;
 
 use yii\base\InvalidConfigException;
 use yii\console\ExitCode;
@@ -87,7 +87,7 @@ class ReportController extends Controller
      */
     public function actionIndex(): int
     {
-        if (!TortugaClient::getInstance()->getReports()->isConfigured()) {
+        if (!Parrot::getInstance()->getReports()->isConfigured()) {
             $this->stdout('TORTUGA_URL and TORTUGA_KEY are not set, so no report was sent.' . PHP_EOL);
 
             return ExitCode::OK;
@@ -111,7 +111,7 @@ class ReportController extends Controller
      */
     public function actionTest(): int
     {
-        $reports = TortugaClient::getInstance()->getReports();
+        $reports = Parrot::getInstance()->getReports();
 
         try {
             $hubUrl = $reports->getHubUrl();
@@ -139,7 +139,7 @@ class ReportController extends Controller
      */
     public function actionPreview(): int
     {
-        $report = TortugaClient::getInstance()->getReports()->build(
+        $report = Parrot::getInstance()->getReports()->build(
             $this->deploy ? Reports::TRIGGER_DEPLOY : Reports::TRIGGER_MANUAL,
             withLists: !$this->withoutLists,
         );
@@ -160,7 +160,7 @@ class ReportController extends Controller
     private function _send(string $trigger): int
     {
         try {
-            $result = TortugaClient::getInstance()->getReports()->send($trigger);
+            $result = Parrot::getInstance()->getReports()->send($trigger);
         } catch (InvalidConfigException $e) {
             return $this->_fail($e->getMessage(), ExitCode::CONFIG);
         } catch (HubException $e) {

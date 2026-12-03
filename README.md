@@ -1,6 +1,6 @@
-# Tortuga Client
+# Parrot
 
-Reports a Craft site's versions, packages and server state to Tortuga, Værsågod's fleet monitoring hub.
+Sits on a Craft site and tells Tortuga, Værsågod's fleet monitoring hub, everything it sees: the site's versions, packages and server state.
 
 The plugin is **report only**. It never changes the site: no updates, no cache clears, no writes to project config, and it never asks Craft's API for update info (that request can write licence keys). It only runs from the console, from cron and the deploy script.
 
@@ -11,9 +11,24 @@ Craft CMS 5. Craft 4 and 3 support is planned.
 ## Installation
 
 ```bash
-composer require vaersaagod/tortuga-client
-php craft plugin/install tortuga-client
+composer require vaersaagod/parrot:^1.0@alpha
+php craft plugin/install parrot
 ```
+
+### Switching from Tortuga Client
+
+Parrot was called Tortuga Client (`vaersaagod/tortuga-client`) in its first release. The report, the hub and the `TORTUGA_URL` and `TORTUGA_KEY` settings are the same, so only the plugin and its commands change:
+
+```bash
+php craft plugin/uninstall tortuga-client
+composer remove vaersaagod/tortuga-client
+composer require vaersaagod/parrot:^1.0@alpha
+php craft plugin/install parrot
+```
+
+Commit and deploy, then change `tortuga-client/report` to `parrot/report` in the site's scheduled job and deploy script.
+
+Uninstall before removing the package: once its code is gone, Craft can only remove the old plugin with `php craft plugin/uninstall tortuga-client --force`.
 
 ## Configuration
 
@@ -24,7 +39,7 @@ TORTUGA_URL=https://tortuga.example.com
 TORTUGA_KEY=tsk_12_...
 ```
 
-Everything else has defaults. To change them, copy this to `config/tortuga-client.php`:
+Everything else has defaults. To change them, copy this to `config/parrot.php`:
 
 ```php
 <?php
@@ -49,16 +64,16 @@ return [
 3. Add an hourly Forge scheduled job, run as the site user with the site's own PHP version:
 
    ```bash
-   php8.3 /home/forge/example.no/craft tortuga-client/report --jitter=600
+   php8.3 /home/forge/example.no/craft parrot/report --jitter=600
    ```
 
 4. Add this as the last line of the Forge deploy script:
 
    ```bash
-   $FORGE_PHP craft tortuga-client/report --deploy || true
+   $FORGE_PHP craft parrot/report --deploy || true
    ```
 
-5. Check the setup by running `php8.3 craft tortuga-client/report/test` in the site's folder on the server.
+5. Check the setup by running `php8.3 craft parrot/report/test` in the site's folder on the server.
 
 Use the site's own PHP binary (`php8.3`, `$FORGE_PHP`), not plain `php`: the command line PHP can be a different version from the one serving the site.
 
@@ -67,22 +82,22 @@ Use the site's own PHP binary (`php8.3`, `$FORGE_PHP`), not plain `php`: the com
 ```bash
 # Send the report (hourly from cron); --jitter=600 first waits up to 10 minutes,
 # so the sites on a server don't all report at the same moment
-php craft tortuga-client/report --jitter=600
+php craft parrot/report --jitter=600
 
 # Send a deploy report, with the commit, branch and author from Forge's deploy script
-php craft tortuga-client/report --deploy
+php craft parrot/report --deploy
 
 # Send a report now and explain any problem, to check the setup
-php craft tortuga-client/report/test
+php craft parrot/report/test
 
 # Print the report as JSON without sending it
-php craft tortuga-client/report/preview
+php craft parrot/report/preview
 
 # Leave out the full package lists, as in a normal report
-php craft tortuga-client/report/preview --without-lists
+php craft parrot/report/preview --without-lists
 ```
 
-Without `TORTUGA_URL` and `TORTUGA_KEY`, `tortuga-client/report` sends nothing and exits successfully, so local copies of a site stay quiet. When a report can't be sent, the reason is printed and written to Craft's log, and the next hourly report tries again.
+Without `TORTUGA_URL` and `TORTUGA_KEY`, `parrot/report` sends nothing and exits successfully, so local copies of a site stay quiet. When a report can't be sent, the reason is printed and written to Craft's log, and the next hourly report tries again.
 
 Reports are signed with the site's key. The package lists and the PHP-FPM configuration are only sent when the hub asks for them, which it does when they have changed; otherwise only their hashes go.
 

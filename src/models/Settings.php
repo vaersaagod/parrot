@@ -1,15 +1,15 @@
 <?php
 
-namespace vaersaagod\tortugaclient\models;
+namespace vaersaagod\parrot\models;
 
 use craft\base\Model;
 use craft\helpers\App;
 
 /**
- * Tortuga Client settings
+ * Parrot settings
  *
  * The hub URL and the site's key come from the environment (TORTUGA_URL and
- * TORTUGA_KEY) unless `config/tortuga-client.php` sets them. There are no
+ * TORTUGA_KEY) unless `config/parrot.php` sets them. There are no
  * control panel settings, so nothing is stored in project config.
  *
  * @author Værsågod

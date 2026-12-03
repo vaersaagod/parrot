@@ -1,6 +1,6 @@
 <?php
 
-namespace vaersaagod\tortugaclient\transport;
+namespace vaersaagod\parrot\transport;
 
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
