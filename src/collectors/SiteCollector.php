@@ -14,7 +14,8 @@ use vaersaagod\tortugaclient\compat\Compat;
  * The site section: Craft, PHP and database versions, devMode, site URLs,
  * Craft's cached update info, a few settings worth checking, pending
  * migrations and project config changes, the queue, the administrators'
- * user IDs and, for deploy reports, the deploy.
+ * user IDs, which PHP-FPM serves the site (from its nginx config) and, for
+ * deploy reports, the deploy.
  *
  * Everything only reads. Several of Craft's own methods for these write
  * (ProjectConfig::areChangesPending() regenerates YAML and updates caches,
@@ -79,6 +80,7 @@ class SiteCollector extends Collector
         $this->addIfCollected($data, 'project_config_pending', 'site.project-config', fn() => $this->_projectConfigPending());
         $this->addIfCollected($data, 'queue', 'site.queue', fn() => $this->_queue());
         $this->addIfCollected($data, 'admin_ids', 'site.admins', fn() => $this->_adminIds());
+        $this->addIfCollected($data, 'fpm', 'site.fpm', fn() => $this->_fpm());
 
         if ($this->_withDeploy) {
             $this->addIfCollected($data, 'deploy', 'site.deploy', fn() => $this->_deploy());
@@ -110,6 +112,46 @@ class SiteCollector extends Collector
         ksort($flatFiles);
 
         return $flatApplied !== $flatFiles;
+    }
+
+    /**
+     * The PHP-FPM socket that nginx passes this site's requests to, found in
+     * the nginx config whose `root` is inside the project, and the PHP
+     * version in its name: Forge's sockets are named
+     * /var/run/php/php8.3-fpm.sock. Null when no config matches.
+     *
+     * @param array<string, string> $configs nginx config contents by file
+     * @param string $projectPath The project's root (@root)
+     * @return array{socket: string, version: string|null}|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function findFpm(array $configs, string $projectPath): ?array
+    {
+        $project = rtrim(realpath($projectPath) ?: $projectPath, '/');
+
+        foreach ($configs as $config) {
+            $config = (string)preg_replace('/#.*$/m', '', $config);
+            preg_match_all('/^\s*root\s+["\']?([^"\';\s]+)["\']?\s*;/m', $config, $roots);
+
+            $servesProject = false;
+
+            foreach ($roots[1] as $root) {
+                // Resolves a symlinked release folder ("current") to the release
+                $root = rtrim(realpath($root) ?: $root, '/');
+                $servesProject = $servesProject || $root === $project || str_starts_with($root, $project . '/');
+            }
+
+            if ($servesProject && preg_match('/^\s*fastcgi_pass\s+unix:([^;\s]+)\s*;/m', $config, $socket) === 1) {
+                return [
+                    'socket' => $socket[1],
+                    'version' => preg_match('/php(\d+\.\d+)-fpm/', basename($socket[1]), $version) === 1 ? $version[1] : null,
+                ];
+            }
+        }
+
+        return null;
     }
 
     // Private Methods
@@ -244,6 +286,27 @@ class SiteCollector extends Collector
             'waiting' => (int)$waiting->count('*', $db),
             'oldest_waiting_at' => $oldest === null ? null : gmdate('Y-m-d\TH:i:s\Z', (int)$oldest),
         ];
+    }
+
+    /**
+     * Which PHP-FPM serves the site (see findFpm()), from the sites nginx
+     * has enabled. Forge's configs there are readable by the site's user.
+     *
+     * @return array{socket: string, version: string|null}|null
+     */
+    private function _fpm(): ?array
+    {
+        $configs = [];
+
+        foreach (glob('/etc/nginx/sites-enabled/*') ?: [] as $file) {
+            $contents = @file_get_contents($file);
+
+            if ($contents !== false) {
+                $configs[$file] = $contents;
+            }
+        }
+
+        return self::findFpm($configs, (string)Craft::getAlias('@root'));
     }
 
     /**
