@@ -2,13 +2,21 @@
 
 namespace vaersaagod\tortugaclient\collectors;
 
+use Composer\InstalledVersions;
 use RuntimeException;
 
 /**
  * The composer section: every package in composer.lock, and a hash of the
  * lock file so the hub only needs the full list when it changed.
  *
- * Plain PHP with no Craft dependencies.
+ * It also compares the lock file with what is installed in vendor, which is
+ * the code that actually runs: after a deploy whose `composer install`
+ * failed, the lock file can list fixed versions while vendor still has the
+ * old ones. That comparison, and whether dev packages are installed, go in
+ * `installed`.
+ *
+ * Plain PHP with no Craft dependencies. `$installed` lets the tests pass
+ * Composer's installed data instead of the real one.
  *
  * @author Værsågod
  * @since 1.0.0
@@ -23,15 +31,22 @@ class ComposerCollector extends Collector
      */
     private string $_lockPath;
 
+    /**
+     * @var array<string, mixed>|null Composer's installed data (tests only)
+     */
+    private ?array $_installed;
+
     // Public Methods
     // =========================================================================
 
     /**
      * @param string $lockPath Path to the project's composer.lock
+     * @param array<string, mixed>|null $installed Shaped like the root entry of InstalledVersions::getAllRawData()
      */
-    public function __construct(string $lockPath)
+    public function __construct(string $lockPath, ?array $installed = null)
     {
         $this->_lockPath = $lockPath;
+        $this->_installed = $installed;
     }
 
     /**
@@ -61,9 +76,95 @@ class ComposerCollector extends Collector
             }
         }
 
-        return [
+        $data = [
             'lock_hash' => hash('sha256', $contents),
             'packages' => $packages,
         ];
+
+        $this->addIfCollected($data, 'installed', 'composer.installed', fn() => self::compareInstalled($packages, $this->_installed ?? self::_readInstalled()));
+
+        return $data;
+    }
+
+    /**
+     * Compares composer.lock with what is installed: the packages whose
+     * versions differ, are missing or are extra (as name, locked and
+     * installed version, null for missing), and whether any dev package is
+     * installed. Dev packages from the lock file only count as missing when
+     * dev packages were installed at all.
+     *
+     * @param array<int, array{name: string, version: string, dev: bool}> $locked
+     * @param array<string, mixed> $installed The root entry of InstalledVersions::getAllRawData()
+     * @return array{dev_packages_installed: bool, differences: array<int, array{name: string, locked: string|null, installed: string|null}>}
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function compareInstalled(array $locked, array $installed): array
+    {
+        $rootName = $installed['root']['name'] ?? null;
+        $versions = [];
+        $devInstalled = false;
+
+        foreach ((array)($installed['versions'] ?? []) as $name => $package) {
+            // Replaced and provided packages have no version of their own
+            if ($name === $rootName || !is_array($package) || !isset($package['pretty_version'])) {
+                continue;
+            }
+
+            $versions[(string)$name] = (string)$package['pretty_version'];
+            $devInstalled = $devInstalled || !empty($package['dev_requirement']);
+        }
+
+        $expected = [];
+
+        foreach ($locked as $package) {
+            if (!$package['dev'] || $devInstalled) {
+                $expected[$package['name']] = $package['version'];
+            }
+        }
+
+        $differences = [];
+
+        foreach ($expected + $versions as $name => $unused) {
+            $lockedVersion = $expected[$name] ?? null;
+            $installedVersion = $versions[$name] ?? null;
+
+            if ($lockedVersion !== $installedVersion) {
+                $differences[] = ['name' => (string)$name, 'locked' => $lockedVersion, 'installed' => $installedVersion];
+            }
+        }
+
+        usort($differences, fn(array $a, array $b) => strcmp($a['name'], $b['name']));
+
+        return [
+            'dev_packages_installed' => $devInstalled,
+            'differences' => $differences,
+        ];
+    }
+
+    // Private Methods
+    // =========================================================================
+
+    /**
+     * The installed data of the project itself (the dataset with the root
+     * package), as Composer's autoloader knows it.
+     *
+     * @return array<string, mixed>
+     * @throws RuntimeException if Composer's installed data isn't available
+     */
+    private static function _readInstalled(): array
+    {
+        if (!class_exists(InstalledVersions::class)) {
+            throw new RuntimeException('Composer\'s installed data is not available.');
+        }
+
+        foreach (InstalledVersions::getAllRawData() as $dataset) {
+            if (is_array($dataset) && isset($dataset['root'])) {
+                return $dataset;
+            }
+        }
+
+        throw new RuntimeException('Composer\'s installed data has no root package.');
     }
 }

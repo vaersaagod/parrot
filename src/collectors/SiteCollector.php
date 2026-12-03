@@ -3,13 +3,23 @@
 namespace vaersaagod\tortugaclient\collectors;
 
 use Craft;
+use craft\db\Query;
+use craft\elements\User;
 use craft\helpers\App;
-
+use craft\helpers\ProjectConfig as ProjectConfigHelper;
+use craft\queue\Queue;
 use vaersaagod\tortugaclient\compat\Compat;
 
 /**
  * The site section: Craft, PHP and database versions, devMode, site URLs,
- * Craft's cached update info and, for deploy reports, the deploy.
+ * Craft's cached update info, a few settings worth checking, pending
+ * migrations and project config changes, the queue, the administrators'
+ * user IDs and, for deploy reports, the deploy.
+ *
+ * Everything only reads. Several of Craft's own methods for these write
+ * (ProjectConfig::areChangesPending() regenerates YAML and updates caches,
+ * Queue::getTotalFailed() moves expired jobs), so this asks the database and
+ * the config directly instead.
  *
  * @author Værsågod
  * @since 1.0.0
@@ -64,12 +74,42 @@ class SiteCollector extends Collector
 
         $this->addIfCollected($data, 'urls', 'site.urls', fn() => $this->_urls());
         $this->addIfCollected($data, 'updates', 'site.updates', fn() => $this->_updates());
+        $this->addIfCollected($data, 'config', 'site.config', fn() => $this->_config());
+        $this->addIfCollected($data, 'pending_migrations', 'site.migrations', fn() => Craft::$app->getUpdates()->getPendingMigrationHandles(true));
+        $this->addIfCollected($data, 'project_config_pending', 'site.project-config', fn() => $this->_projectConfigPending());
+        $this->addIfCollected($data, 'queue', 'site.queue', fn() => $this->_queue());
+        $this->addIfCollected($data, 'admin_ids', 'site.admins', fn() => $this->_adminIds());
 
         if ($this->_withDeploy) {
             $this->addIfCollected($data, 'deploy', 'site.deploy', fn() => $this->_deploy());
         }
 
         return $data;
+    }
+
+    /**
+     * Whether two project config arrays differ, compared the way Craft does
+     * (ProjectConfig::_getPendingChanges()): flattened, without "imports".
+     *
+     * @param array<string, mixed> $applied
+     * @param array<string, mixed> $files
+     * @return bool
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function configsDiffer(array $applied, array $files): bool
+    {
+        unset($applied['imports'], $files['imports']);
+
+        $flatApplied = [];
+        $flatFiles = [];
+        ProjectConfigHelper::flattenConfigArray($applied, '', $flatApplied);
+        ProjectConfigHelper::flattenConfigArray($files, '', $flatFiles);
+        ksort($flatApplied);
+        ksort($flatFiles);
+
+        return $flatApplied !== $flatFiles;
     }
 
     // Private Methods
@@ -97,11 +137,11 @@ class SiteCollector extends Collector
     }
 
     /**
-     * Whether Craft knows of a critical update and which plugins are
-     * abandoned, from Craft's cached update check only. Null when Craft has
-     * not checked recently; the plugin never triggers a check itself.
+     * What Craft knows of critical updates and abandoned plugins, from
+     * Craft's cached update check only. Null when Craft has not checked
+     * recently; the plugin never triggers a check itself.
      *
-     * @return array{critical: bool, abandoned: string[]}|null
+     * @return array{critical: bool, critical_updates: string[], abandoned: string[]}|null
      */
     private function _updates(): ?array
     {
@@ -119,10 +159,105 @@ class SiteCollector extends Collector
             }
         }
 
+        $critical = Compat::criticalUpdateHandles($updates);
+
         return [
-            'critical' => $updates->getHasCritical(),
+            'critical' => $critical !== [],
+            'critical_updates' => $critical,
             'abandoned' => $abandoned,
         ];
+    }
+
+    /**
+     * Settings that are worth knowing per environment. Only whether they are
+     * set, never their values (the security key, the test email address).
+     *
+     * @return array{security_key_set: bool, allow_admin_changes: bool, test_to_email: bool, is_live: bool, registration_opens_cp: bool, disallow_robots: bool}
+     */
+    private function _config(): array
+    {
+        $general = Craft::$app->getConfig()->getGeneral();
+
+        return [
+            'security_key_set' => $general->securityKey !== '',
+            'allow_admin_changes' => $general->allowAdminChanges,
+            'test_to_email' => Compat::divertsEmail(),
+            'is_live' => Craft::$app->getIsLive(),
+            'registration_opens_cp' => Compat::registrationOpensControlPanel(),
+            // On front-end pages, Craft sends "X-Robots-Tag: none" exactly when this is on
+            'disallow_robots' => $general->disallowRobots,
+        ];
+    }
+
+    /**
+     * Whether the project config files hold changes that haven't been
+     * applied, or null when there are no files to compare with.
+     *
+     * Not ProjectConfig::areChangesPending(), which writes the YAML files when
+     * they are missing and updates caches. This compares what is applied with
+     * what the files say, the way Craft does it.
+     *
+     * @return bool|null
+     */
+    private function _projectConfigPending(): ?bool
+    {
+        $projectConfig = Craft::$app->getProjectConfig();
+
+        if (!$projectConfig->getDoesExternalConfigExist()) {
+            return null;
+        }
+
+        return self::configsDiffer((array)$projectConfig->get(), (array)$projectConfig->get(null, true));
+    }
+
+    /**
+     * Failed jobs, jobs waiting to run and when the oldest of those was
+     * pushed, or null for a queue that isn't Craft's own database queue.
+     *
+     * Counted here: Queue::getTotalFailed() and getTotalWaiting() first update
+     * rows (they move expired jobs back to waiting).
+     *
+     * @return array{failed: int, waiting: int, oldest_waiting_at: string|null}|null
+     */
+    private function _queue(): ?array
+    {
+        $queue = Craft::$app->getQueue();
+
+        if (!$queue instanceof Queue) {
+            return null;
+        }
+
+        $jobs = (new Query())
+            ->from($queue->tableName)
+            ->where(['channel' => $queue->channel ?? 'queue']);
+
+        $waiting = (clone $jobs)
+            ->andWhere(['fail' => false, 'timeUpdated' => null])
+            ->andWhere('[[timePushed]] + [[delay]] <= :time', ['time' => time()]);
+
+        /** @var \yii\db\Connection $db */
+        $db = $queue->db;
+        $oldest = (clone $waiting)->min('timePushed', $db);
+
+        return [
+            'failed' => (int)(clone $jobs)->andWhere(['fail' => true])->count('*', $db),
+            'waiting' => (int)$waiting->count('*', $db),
+            'oldest_waiting_at' => $oldest === null ? null : gmdate('Y-m-d\TH:i:s\Z', (int)$oldest),
+        ];
+    }
+
+    /**
+     * The user IDs of every administrator, whatever their status, so the hub
+     * can tell when a new one appears. Nothing else about them is sent.
+     *
+     * @return int[]
+     */
+    private function _adminIds(): array
+    {
+        $ids = array_map('intval', User::find()->admin()->status(null)->ids());
+        sort($ids);
+
+        return $ids;
     }
 
     /**
