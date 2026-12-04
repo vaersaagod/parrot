@@ -1,6 +1,6 @@
 # Release Notes for Parrot
 
-## Unreleased
+## 1.0.0-alpha.7 - 2026-12-04
 
 ### Added
 - The site section includes Craft's own licence (`license`), and each plugin its licence's ID in Craft Console (`license_id`) and the edition it's for (`licensed_edition`), all read from Craft's licence cache. The hub uses them to match sites with their licences in Craft Console, to warn before licences expire and to flag Team and Pro sites without a valid licence. Licence keys are still never sent.
