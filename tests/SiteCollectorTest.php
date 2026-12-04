@@ -154,4 +154,49 @@ class SiteCollectorTest extends TestCase
         // Craft ignores the setting on Solo
         $this->assertFalse(SiteCollector::requiresTwoFactorForAdmins('all', 'solo'));
     }
+
+    public function testReadsTheRepositoryFromTheGitConfigWithoutCredentials(): void
+    {
+        $config = <<<'GIT'
+            [core]
+            	repositoryformatversion = 0
+            	bare = false
+            [remote "upstream"]
+            	url = git@github.com:someone/else.git
+            	fetch = +refs/heads/*:refs/remotes/upstream/*
+            [remote "origin"]
+            	url = https://x-access-token:ghp_secret@github.com/vaersaagod/example-no.git
+            	fetch = +refs/heads/*:refs/remotes/origin/*
+            [branch "main"]
+            	remote = origin
+            	merge = refs/heads/main
+            GIT;
+
+        $this->assertSame(['host' => 'github.com', 'repository' => 'vaersaagod/example-no'], SiteCollector::parseGitRemote($config));
+        $this->assertNull(SiteCollector::parseGitRemote("[core]\n\tbare = false\n"));
+    }
+
+    public function testReadsEveryFormOfGitRemoteUrl(): void
+    {
+        $expected = ['host' => 'github.com', 'repository' => 'vaersaagod/example-no'];
+
+        $this->assertSame($expected, SiteCollector::parseGitUrl('git@github.com:vaersaagod/example-no.git'));
+        $this->assertSame($expected, SiteCollector::parseGitUrl('ssh://git@github.com/vaersaagod/example-no.git'));
+        $this->assertSame($expected, SiteCollector::parseGitUrl('https://github.com/vaersaagod/example-no'));
+        $this->assertSame(['host' => 'gitlab.com', 'repository' => 'group/sub/project'], SiteCollector::parseGitUrl('https://gitlab.com/group/sub/project.git'));
+        // A local path is no use to anyone else
+        $this->assertNull(SiteCollector::parseGitUrl('/srv/git/example.git'));
+    }
+
+    public function testReadsTheBranchAndPackedCommits(): void
+    {
+        $this->assertSame('main', SiteCollector::parseGitBranch("ref: refs/heads/main\n"));
+        $this->assertSame('feature/new-menu', SiteCollector::parseGitBranch('ref: refs/heads/feature/new-menu'));
+        $this->assertNull(SiteCollector::parseGitBranch('8c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d'));
+
+        $packed = "# pack-refs with: peeled fully-peeled sorted\n8c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d refs/heads/main\n1111111111111111111111111111111111111111 refs/remotes/origin/main\n";
+
+        $this->assertSame('8c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d', SiteCollector::findPackedRef($packed, 'refs/heads/main'));
+        $this->assertNull(SiteCollector::findPackedRef($packed, 'refs/heads/develop'));
+    }
 }

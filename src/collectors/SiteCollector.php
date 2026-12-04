@@ -19,8 +19,8 @@ use vaersaagod\parrot\compat\Compat;
  * migrations and project config changes, the queue, the administrators'
  * user IDs and which of them have no two-step verification, how many
  * deprecation warnings Craft has logged, which PHP-FPM serves the site (from
- * its nginx config), Craft's own licence as Craft last heard it and, for
- * deploy reports, the deploy.
+ * its nginx config), Craft's own licence as Craft last heard it, the project's
+ * git repository, branch and commit and, for deploy reports, the deploy.
  *
  * Everything only reads. Several of Craft's own methods for these write
  * (ProjectConfig::areChangesPending() regenerates YAML and updates caches,
@@ -98,6 +98,7 @@ class SiteCollector extends Collector
         $this->addIfCollected($data, 'deprecations', 'site.deprecations', fn() => $this->_deprecations());
         $this->addIfCollected($data, 'fpm', 'site.fpm', fn() => $this->_fpm());
         $this->addIfCollected($data, 'license', 'site.license', fn() => $this->_license());
+        $this->addIfCollected($data, 'git', 'site.git', fn() => $this->_git());
 
         if ($this->_withDeploy) {
             $this->addIfCollected($data, 'deploy', 'site.deploy', fn() => $this->_deploy());
@@ -149,6 +150,115 @@ class SiteCollector extends Collector
         }
 
         return $require2fa === 'all' || (is_array($require2fa) && in_array('admins', $require2fa, true));
+    }
+
+    /**
+     * The project's git repository from the contents of .git/config: the
+     * host and the repository's path, like ["github.com",
+     * "vaersaagod/example-no"]. Uses the "origin" remote, or else the first
+     * one. Null without a remote, or for a remote that is a local path.
+     *
+     * @param string $config
+     * @return array{host: string, repository: string}|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseGitRemote(string $config): ?array
+    {
+        $urls = [];
+        $remote = null;
+
+        foreach (preg_split('/\R/', $config) ?: [] as $line) {
+            $line = trim($line);
+
+            if (preg_match('/^\[remote\s+"([^"]+)"\]$/', $line, $matches)) {
+                $remote = $matches[1];
+                continue;
+            }
+
+            if (str_starts_with($line, '[')) {
+                $remote = null;
+                continue;
+            }
+
+            if ($remote !== null && !isset($urls[$remote]) && preg_match('/^url\s*=\s*(.+)$/', $line, $matches)) {
+                $urls[$remote] = trim($matches[1], " \t\"");
+            }
+        }
+
+        $url = $urls['origin'] ?? (reset($urls) ?: null);
+
+        return $url === null ? null : self::parseGitUrl($url);
+    }
+
+    /**
+     * The host and repository path in a git remote URL, in any of git's
+     * forms: "git@github.com:vaersaagod/example-no.git",
+     * "https://github.com/vaersaagod/example-no.git" or
+     * "ssh://git@github.com/vaersaagod/example-no". User names, passwords and
+     * tokens in the URL are dropped.
+     *
+     * @param string $url
+     * @return array{host: string, repository: string}|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseGitUrl(string $url): ?array
+    {
+        $hasScheme = preg_match('#^[a-z][a-z0-9+.-]*://#i', $url) === 1;
+
+        // The scp-like form: [user@]host:path
+        if (!$hasScheme && preg_match('#^(?:[^@/\s]+@)?([^:/\s]+):(.+)$#', $url, $matches)) {
+            [$host, $path] = [$matches[1], $matches[2]];
+        } else {
+            $host = parse_url($url, PHP_URL_HOST);
+            $path = parse_url($url, PHP_URL_PATH);
+        }
+
+        if (!is_string($host) || $host === '' || !is_string($path)) {
+            return null;
+        }
+
+        $path = (string)preg_replace('/\.git$/', '', trim($path, '/'));
+
+        if ($path === '' || preg_match('#^[\w.~-]+(/[\w.~-]+)*$#', $path) !== 1) {
+            return null;
+        }
+
+        return ['host' => strtolower($host), 'repository' => $path];
+    }
+
+    /**
+     * The branch in the contents of .git/HEAD ("ref: refs/heads/main" is
+     * main), or null when a commit is checked out directly.
+     *
+     * @param string $head
+     * @return string|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseGitBranch(string $head): ?string
+    {
+        return preg_match('#^ref:\s*refs/heads/(\S+)$#', trim($head), $matches) === 1 ? $matches[1] : null;
+    }
+
+    /**
+     * A ref's commit in the contents of .git/packed-refs, where git keeps
+     * refs it has packed (a fresh clone's, among others).
+     *
+     * @param string $packedRefs
+     * @param string $ref like "refs/heads/main"
+     * @return string|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function findPackedRef(string $packedRefs, string $ref): ?string
+    {
+        return preg_match('/^([0-9a-f]{40,64}) ' . preg_quote($ref, '/') . '$/m', $packedRefs, $matches) === 1 ? $matches[1] : null;
     }
 
     /**
@@ -494,7 +604,7 @@ class SiteCollector extends Collector
     private function _deploy(): array
     {
         return [
-            'commit' => $this->_env('FORGE_DEPLOY_COMMIT') ?? $this->_gitHead(),
+            'commit' => $this->_env('FORGE_DEPLOY_COMMIT') ?? $this->_git()['commit'] ?? null,
             'branch' => $this->_env('FORGE_SITE_BRANCH'),
             'author' => $this->_env('FORGE_DEPLOY_AUTHOR'),
             'forge_site_id' => $this->_envInt('FORGE_SITE_ID'),
@@ -514,18 +624,60 @@ class SiteCollector extends Collector
     }
 
     /**
-     * @return string|null
+     * The project's git repository (see parseGitRemote()), the branch that
+     * is checked out and its commit, read from the files in .git. Null when
+     * the project isn't a git checkout.
+     *
+     * @return array{host: string|null, repository: string|null, branch: string|null, commit: string|null}|null
      */
-    private function _gitHead(): ?string
+    private function _git(): ?array
     {
-        $gitDir = Craft::getAlias('@root') . '/.git';
-        $head = trim((string)@file_get_contents($gitDir . '/HEAD'));
+        $gitDir = $this->_gitDir();
 
-        if (str_starts_with($head, 'ref: ')) {
-            $head = trim((string)@file_get_contents($gitDir . '/' . substr($head, 5)));
+        if ($gitDir === null) {
+            return null;
         }
 
-        return preg_match('/^[0-9a-f]{40,64}$/', $head) === 1 ? $head : null;
+        $remote = self::parseGitRemote((string)@file_get_contents($gitDir . '/config'));
+        $head = trim((string)@file_get_contents($gitDir . '/HEAD'));
+        $branch = self::parseGitBranch($head);
+        $commit = $head;
+
+        if (str_starts_with($head, 'ref:')) {
+            $ref = trim(substr($head, 4));
+            $commit = trim((string)@file_get_contents($gitDir . '/' . $ref)) ?: (self::findPackedRef((string)@file_get_contents($gitDir . '/packed-refs'), $ref) ?? '');
+        }
+
+        return [
+            'host' => $remote['host'] ?? null,
+            'repository' => $remote['repository'] ?? null,
+            'branch' => $branch,
+            'commit' => preg_match('/^[0-9a-f]{40,64}$/', $commit) === 1 ? $commit : null,
+        ];
+    }
+
+    /**
+     * The project's .git directory, also when .git is a file pointing to it
+     * ("gitdir: …", as in a worktree).
+     *
+     * @return string|null
+     */
+    private function _gitDir(): ?string
+    {
+        $git = Craft::getAlias('@root') . '/.git';
+
+        if (is_dir($git)) {
+            return $git;
+        }
+
+        if (is_file($git) && preg_match('/^gitdir:\s*(.+)$/m', (string)@file_get_contents($git), $matches) === 1) {
+            $dir = trim($matches[1]);
+            $dir = str_starts_with($dir, '/') ? $dir : dirname($git) . '/' . $dir;
+
+            return is_dir($dir) ? $dir : null;
+        }
+
+        return null;
     }
 
     /**

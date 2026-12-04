@@ -1,5 +1,10 @@
 # Release Notes for Parrot
 
+## Unreleased
+
+### Added
+- The site section includes `git`: the project's repository (the host and its path, like `github.com` and `vaersaagod/example-no`, from the `origin` remote in `.git/config`), the checked-out branch and its commit. User names, passwords and tokens in the remote's URL are never sent. It is `null` when the project isn't a git checkout.
+
 ## 1.0.0-beta.2 - 2026-12-04
 
 ### Added
