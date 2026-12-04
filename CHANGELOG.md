@@ -1,6 +1,9 @@
 # Release Notes for Parrot
 
-## Unreleased
+## 1.0.0-beta.1 - 2026-12-04
+
+### Changed
+- Parrot is in beta. Install it with `composer require vaersaagod/parrot:^1.0@beta`; sites installed with `^1.0@alpha` get the betas with `composer update`.
 
 ### Added
 - The site section includes `two_factor` on Craft 5: the user IDs of active administrators who haven't set up two-step verification, and whether Craft requires it of administrators. It is `null` on Craft 3 and 4, which have no two-step verification of their own.
