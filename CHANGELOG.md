@@ -1,6 +1,6 @@
 # Release Notes for Parrot
 
-## Unreleased
+## 1.0.0-beta.2 - 2026-12-04
 
 ### Added
 - The server section includes `public_ipv4`: the public IPv4 addresses on the server's network interfaces, from `net_get_interfaces()`. The hub uses the first one for its "Copy SSH command" buttons.
