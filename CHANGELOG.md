@@ -1,5 +1,11 @@
 # Release Notes for Parrot
 
+## Unreleased
+
+### Added
+- The site section includes `two_factor` on Craft 5: the user IDs of active administrators who haven't set up two-step verification, and whether Craft requires it of administrators. It is `null` on Craft 3 and 4, which have no two-step verification of their own.
+- The site section includes `deprecations`: how many deprecation warnings Craft has logged, and when the latest happened.
+
 ## 1.0.0-alpha.7 - 2026-12-04
 
 ### Added

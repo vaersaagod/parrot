@@ -4,6 +4,7 @@ namespace vaersaagod\parrot\compat;
 
 use Craft;
 use craft\db\Connection;
+use craft\elements\User;
 use craft\helpers\App;
 use craft\models\Update;
 use craft\models\Updates;
@@ -217,6 +218,39 @@ class Compat
     public static function divertsEmail(): bool
     {
         return Craft::$app->getConfig()->getGeneral()->getTestToEmailAddress() !== [];
+    }
+
+    /**
+     * The user IDs of active administrators who haven't set up two-step
+     * verification (an authenticator app, or a method a plugin adds), or null
+     * before Craft 5, which has none of its own. Auth::hasActiveMethod() only
+     * reads; the secrets it looks up are never sent.
+     *
+     * @return int[]|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function adminsWithoutTwoFactor(): ?array
+    {
+        // Two-step verification came in Craft 5
+        if (!method_exists(Craft::$app, 'getAuth')) {
+            return null;
+        }
+
+        $auth = Craft::$app->getAuth();
+        $ids = [];
+
+        // Active includes locked accounts, which unlock by themselves, and leaves out pending and suspended ones
+        foreach (User::find()->admin()->status(User::STATUS_ACTIVE)->all() as $admin) {
+            if (!$auth->hasActiveMethod($admin)) {
+                $ids[] = (int)$admin->id;
+            }
+        }
+
+        sort($ids);
+
+        return $ids;
     }
 
     // Private Methods

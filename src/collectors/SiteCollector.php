@@ -4,18 +4,23 @@ namespace vaersaagod\parrot\collectors;
 
 use Craft;
 use craft\db\Query;
+use craft\db\Table;
 use craft\elements\User;
 use craft\helpers\App;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
 use craft\queue\Queue;
+use DateTimeImmutable;
+use DateTimeZone;
 use vaersaagod\parrot\compat\Compat;
 
 /**
  * The site section: Craft, PHP and database versions, devMode, site URLs,
  * Craft's cached update info, a few settings worth checking, pending
  * migrations and project config changes, the queue, the administrators'
- * user IDs, which PHP-FPM serves the site (from its nginx config), Craft's
- * own licence as Craft last heard it and, for deploy reports, the deploy.
+ * user IDs and which of them have no two-step verification, how many
+ * deprecation warnings Craft has logged, which PHP-FPM serves the site (from
+ * its nginx config), Craft's own licence as Craft last heard it and, for
+ * deploy reports, the deploy.
  *
  * Everything only reads. Several of Craft's own methods for these write
  * (ProjectConfig::areChangesPending() regenerates YAML and updates caches,
@@ -89,6 +94,8 @@ class SiteCollector extends Collector
         $this->addIfCollected($data, 'project_config_pending', 'site.project-config', fn() => $this->_projectConfigPending());
         $this->addIfCollected($data, 'queue', 'site.queue', fn() => $this->_queue());
         $this->addIfCollected($data, 'admin_ids', 'site.admins', fn() => $this->_adminIds());
+        $this->addIfCollected($data, 'two_factor', 'site.two-factor', fn() => $this->_twoFactor());
+        $this->addIfCollected($data, 'deprecations', 'site.deprecations', fn() => $this->_deprecations());
         $this->addIfCollected($data, 'fpm', 'site.fpm', fn() => $this->_fpm());
         $this->addIfCollected($data, 'license', 'site.license', fn() => $this->_license());
 
@@ -97,6 +104,51 @@ class SiteCollector extends Collector
         }
 
         return $data;
+    }
+
+    /**
+     * The deprecation warnings' count, and when the latest one happened as
+     * an ISO 8601 time in UTC. Craft stores the time without a time zone, in
+     * UTC, so it is read as UTC whatever the PHP time zone is.
+     *
+     * @param int|string $count
+     * @param mixed $lastOccurrence e.g. "2026-12-03 10:15:00", or null when there are none
+     * @return array{count: int, last_occurred_at: string|null}
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseDeprecations(int|string $count, mixed $lastOccurrence): array
+    {
+        return [
+            'count' => (int)$count,
+            'last_occurred_at' => is_string($lastOccurrence) && $lastOccurrence !== ''
+                ? (new DateTimeImmutable($lastOccurrence, new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s\Z')
+                : null,
+        ];
+    }
+
+    /**
+     * Whether Craft makes administrators set up two-step verification: the
+     * "Require two-step verification" user setting (`users.require2fa`) is
+     * "all", or lists "admins". Craft ignores it on Solo. An administrator
+     * can also be covered through a user group on the list; that isn't
+     * counted here.
+     *
+     * @param mixed $require2fa
+     * @param string|null $edition
+     * @return bool
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function requiresTwoFactorForAdmins(mixed $require2fa, ?string $edition): bool
+    {
+        if ($edition === 'solo') {
+            return false;
+        }
+
+        return $require2fa === 'all' || (is_array($require2fa) && in_array('admins', $require2fa, true));
     }
 
     /**
@@ -388,6 +440,49 @@ class SiteCollector extends Collector
         sort($ids);
 
         return $ids;
+    }
+
+    /**
+     * Two-step verification for the administrators: the user IDs of active
+     * administrators who haven't set it up, and whether Craft requires it of
+     * administrators. Null before Craft 5, which has no two-step
+     * verification of its own.
+     *
+     * @return array{admins_without: int[], required_for_admins: bool}|null
+     */
+    private function _twoFactor(): ?array
+    {
+        $without = Compat::adminsWithoutTwoFactor();
+
+        if ($without === null) {
+            return null;
+        }
+
+        return [
+            'admins_without' => $without,
+            'required_for_admins' => self::requiresTwoFactorForAdmins(Craft::$app->getProjectConfig()->get('users.require2fa'), Compat::editionHandle()),
+        ];
+    }
+
+    /**
+     * The deprecation warnings Craft has logged, as listed in its Deprecation
+     * Warnings utility: how many, and when the latest happened. Null when
+     * Craft doesn't log them to the database (Deprecator::$logTarget is
+     * "logs" or false, or throwExceptions is on).
+     *
+     * @return array{count: int, last_occurred_at: string|null}|null
+     */
+    private function _deprecations(): ?array
+    {
+        $deprecator = Craft::$app->getDeprecator();
+
+        if ($deprecator->throwExceptions || $deprecator->logTarget !== 'db') {
+            return null;
+        }
+
+        $warnings = (new Query())->from([Table::DEPRECATIONERRORS]);
+
+        return self::parseDeprecations((clone $warnings)->count(), $warnings->max('lastOccurrence'));
     }
 
     /**

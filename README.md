@@ -13,7 +13,7 @@ Craft 3 also runs on PHP 7, which Parrot doesn't. On a Craft 3 site still on PHP
 ## Installation
 
 ```bash
-composer require vaersaagod/parrot:^1.0@alpha
+composer require vaersaagod/parrot:^1.0@beta
 ./craft plugin/install parrot
 ```
 
@@ -24,7 +24,7 @@ Parrot was called Tortuga Client (`vaersaagod/tortuga-client`) in its first rele
 ```bash
 ./craft plugin/uninstall tortuga-client
 composer remove vaersaagod/tortuga-client
-composer require vaersaagod/parrot:^1.0@alpha
+composer require vaersaagod/parrot:^1.0@beta
 ./craft plugin/install parrot
 ```
 
@@ -105,7 +105,7 @@ Reports are signed with the site's key. The package lists and the PHP-FPM config
 
 ## What is reported
 
-- **Site:** Craft version and edition, environment, devMode, project path, site URLs, PHP version and extensions (of the command-line PHP that runs the report), database driver and version, Craft's cached update info (critical updates newer than what is installed, abandoned plugins), whether a few settings are on (security key set, admin changes allowed, emails diverted to a test address, system online, public registration opening the control panel, robots disallowed), pending migrations, whether project config changes are waiting, the queue's failed and waiting jobs, the user IDs of the administrators (nothing else about them), which PHP-FPM socket the site's nginx config passes requests to, Craft's own licence as Craft last heard it (its ID in Craft Console, the edition it's for and its status) and, on deploys, the commit, branch and author from Forge.
+- **Site:** Craft version and edition, environment, devMode, project path, site URLs, PHP version and extensions (of the command-line PHP that runs the report), database driver and version, Craft's cached update info (critical updates newer than what is installed, abandoned plugins), whether a few settings are on (security key set, admin changes allowed, emails diverted to a test address, system online, public registration opening the control panel, robots disallowed), pending migrations, whether project config changes are waiting, the queue's failed and waiting jobs, the user IDs of the administrators (nothing else about them) and, on Craft 5, which of them haven't set up two-step verification and whether Craft requires it of them, how many deprecation warnings Craft has logged and when the latest happened, which PHP-FPM socket the site's nginx config passes requests to, Craft's own licence as Craft last heard it (its ID in Craft Console, the edition it's for and its status) and, on deploys, the commit, branch and author from Forge.
 - **Plugins:** handle, package, version, edition, installed and enabled, and the licence Craft last heard about: its status (valid, trial, invalid, mismatched, astray or unknown), its ID in Craft Console and the edition it's for. Never licence keys.
 - **Composer:** every package and version in `composer.lock`, what the project's `composer.json` requires (its root dependencies, with their constraints), and how the lock file compares with what is installed in `vendor` (packages that differ, and whether dev packages are installed).
 - **Server:** a SHA-256 of `/etc/machine-id` (never the id itself), hostname, OS release, kernel, boot time, whether a reboot is required, installed Debian packages, pending upgrades (`apt list --upgradable`), the apt repositories (without any credentials in their URLs), when apt last refreshed its package lists without errors, free disk space, the PHP-FPM configuration of every installed PHP version (php.ini, conf.d, php-fpm.conf and the pools, read from `/etc/php/*/fpm`; settings that can hold a password or token are sent as `(hidden)`) and the paths of other Craft installs on the server.

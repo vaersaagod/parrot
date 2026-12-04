@@ -129,4 +129,29 @@ class SiteCollectorTest extends TestCase
         $this->assertSame(['id' => null, 'edition' => null, 'status' => 'astray'], SiteCollector::parseLicense(false, 'astray', false));
         $this->assertNull(SiteCollector::parseLicense(false, false, 1));
     }
+
+    public function testReadsTheLatestDeprecationWarningAsUtc(): void
+    {
+        $timezone = date_default_timezone_get();
+        // Craft sets PHP's time zone to the site's
+        date_default_timezone_set('Europe/Oslo');
+
+        try {
+            $this->assertSame(['count' => 12, 'last_occurred_at' => '2026-12-03T10:15:00Z'], SiteCollector::parseDeprecations('12', '2026-12-03 10:15:00'));
+            $this->assertSame(['count' => 0, 'last_occurred_at' => null], SiteCollector::parseDeprecations(0, null));
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    public function testTellsWhetherCraftRequiresTwoStepVerificationOfAdministrators(): void
+    {
+        $this->assertTrue(SiteCollector::requiresTwoFactorForAdmins('all', 'pro'));
+        $this->assertTrue(SiteCollector::requiresTwoFactorForAdmins(['admins', 'a1b2c3d4-0000-4000-8000-000000000000'], 'team'));
+        $this->assertFalse(SiteCollector::requiresTwoFactorForAdmins(['a1b2c3d4-0000-4000-8000-000000000000'], 'pro'));
+        $this->assertFalse(SiteCollector::requiresTwoFactorForAdmins(null, 'pro'));
+        $this->assertFalse(SiteCollector::requiresTwoFactorForAdmins(false, 'pro'));
+        // Craft ignores the setting on Solo
+        $this->assertFalse(SiteCollector::requiresTwoFactorForAdmins('all', 'solo'));
+    }
 }
