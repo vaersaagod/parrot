@@ -14,8 +14,8 @@ use vaersaagod\parrot\compat\Compat;
  * The site section: Craft, PHP and database versions, devMode, site URLs,
  * Craft's cached update info, a few settings worth checking, pending
  * migrations and project config changes, the queue, the administrators'
- * user IDs, which PHP-FPM serves the site (from its nginx config) and, for
- * deploy reports, the deploy.
+ * user IDs, which PHP-FPM serves the site (from its nginx config), Craft's
+ * own licence as Craft last heard it and, for deploy reports, the deploy.
  *
  * Everything only reads. Several of Craft's own methods for these write
  * (ProjectConfig::areChangesPending() regenerates YAML and updates caches,
@@ -27,6 +27,15 @@ use vaersaagod\parrot\compat\Compat;
  */
 class SiteCollector extends Collector
 {
+    // Const Properties
+    // =========================================================================
+
+    /**
+     * The editions in Craft's licence cache before Craft 3.8 and 4.4, which
+     * kept them as numbers.
+     */
+    public const LEGACY_LICENSED_EDITIONS = [0 => 'solo', 1 => 'pro'];
+
     // Private Properties
     // =========================================================================
 
@@ -81,6 +90,7 @@ class SiteCollector extends Collector
         $this->addIfCollected($data, 'queue', 'site.queue', fn() => $this->_queue());
         $this->addIfCollected($data, 'admin_ids', 'site.admins', fn() => $this->_adminIds());
         $this->addIfCollected($data, 'fpm', 'site.fpm', fn() => $this->_fpm());
+        $this->addIfCollected($data, 'license', 'site.license', fn() => $this->_license());
 
         if ($this->_withDeploy) {
             $this->addIfCollected($data, 'deploy', 'site.deploy', fn() => $this->_deploy());
@@ -152,6 +162,50 @@ class SiteCollector extends Collector
         }
 
         return null;
+    }
+
+    /**
+     * Craft's own licence from Craft's licence cache: its ID in Craft Console,
+     * the edition it's for and its status (valid, invalid, mismatched,
+     * astray, trial or unknown). Null when Craft hasn't heard from its
+     * licence server.
+     *
+     * Craft 3.8, 4.4 and later keep one entry per licence in "licenseInfo",
+     * "craft" for Craft itself. Earlier versions kept the status and the
+     * edition (as a number) in caches of their own, and no ID.
+     *
+     * @param mixed $licenseInfo The "licenseInfo" cache
+     * @param mixed $legacyStatus The "licenseKeyStatus" cache
+     * @param mixed $legacyEdition The "licensedEdition" cache
+     * @return array{id: int|null, edition: string|null, status: string|null}|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseLicense(mixed $licenseInfo, mixed $legacyStatus = false, mixed $legacyEdition = false): ?array
+    {
+        if (is_array($licenseInfo) && is_array($licenseInfo['craft'] ?? null)) {
+            $craft = $licenseInfo['craft'];
+            $id = $craft['id'] ?? null;
+            $edition = $craft['edition'] ?? null;
+            $status = $craft['status'] ?? null;
+
+            return [
+                'id' => is_numeric($id) && (int)$id > 0 ? (int)$id : null,
+                'edition' => is_string($edition) && $edition !== '' ? $edition : null,
+                'status' => is_string($status) && $status !== '' ? $status : null,
+            ];
+        }
+
+        if (!is_string($legacyStatus) || $legacyStatus === '') {
+            return null;
+        }
+
+        return [
+            'id' => null,
+            'edition' => is_numeric($legacyEdition) ? (self::LEGACY_LICENSED_EDITIONS[(int)$legacyEdition] ?? null) : null,
+            'status' => $legacyStatus,
+        ];
     }
 
     // Private Methods
@@ -306,6 +360,20 @@ class SiteCollector extends Collector
         }
 
         return self::findFpm($configs, (string)Craft::getAlias('@root'));
+    }
+
+    /**
+     * Craft's own licence (see parseLicense()). Read from Craft's cache only,
+     * the way Craft's own licence warnings are, so Craft never contacts its
+     * licence server for this. The licence key is never sent.
+     *
+     * @return array{id: int|null, edition: string|null, status: string|null}|null
+     */
+    private function _license(): ?array
+    {
+        $cache = Craft::$app->getCache();
+
+        return self::parseLicense($cache->get('licenseInfo'), $cache->get('licenseKeyStatus'), $cache->get('licensedEdition'));
     }
 
     /**

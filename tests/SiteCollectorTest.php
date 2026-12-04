@@ -95,4 +95,38 @@ class SiteCollectorTest extends TestCase
             SiteCollector::findFpm(['example.no' => $config], '/home/example/example.no'),
         );
     }
+
+    /**
+     * Craft 3.8, 4.4 and later: one entry per licence in "licenseInfo".
+     */
+    public function testReadsCraftsLicenceFromItsLicenceCache(): void
+    {
+        $info = [
+            'craft' => ['id' => '1840', 'edition' => 'pro', 'status' => 'valid', 'timestamp' => 1764720000],
+            'plugin-seomate' => ['id' => '649', 'edition' => 'standard', 'status' => 'valid', 'timestamp' => 1764720000],
+        ];
+
+        $this->assertSame(['id' => 1840, 'edition' => 'pro', 'status' => 'valid'], SiteCollector::parseLicense($info));
+
+        // An invalid key: Craft keeps no ID or edition
+        $this->assertSame(
+            ['id' => null, 'edition' => null, 'status' => 'invalid'],
+            SiteCollector::parseLicense(['craft' => ['id' => null, 'edition' => null, 'status' => 'invalid', 'timestamp' => null]]),
+        );
+
+        // Craft hasn't heard from its licence server
+        $this->assertNull(SiteCollector::parseLicense(false));
+        $this->assertNull(SiteCollector::parseLicense(['plugin-seomate' => $info['plugin-seomate']]));
+    }
+
+    /**
+     * Before Craft 3.8 and 4.4: the status and the edition, as a number, in
+     * caches of their own.
+     */
+    public function testReadsTheLicenceCachesOfOlderCraftVersions(): void
+    {
+        $this->assertSame(['id' => null, 'edition' => 'pro', 'status' => 'valid'], SiteCollector::parseLicense(false, 'valid', 1));
+        $this->assertSame(['id' => null, 'edition' => null, 'status' => 'astray'], SiteCollector::parseLicense(false, 'astray', false));
+        $this->assertNull(SiteCollector::parseLicense(false, false, 1));
+    }
 }
