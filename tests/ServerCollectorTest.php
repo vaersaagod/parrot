@@ -244,6 +244,109 @@ class ServerCollectorTest extends TestCase
         $this->assertContains('server.machine-id', array_column($collector->getErrors(), 'collector'));
     }
 
+
+    public function testFindsPackagesNoRepositoryProvides(): void
+    {
+        $output = <<<'APT'
+            Listing...
+            adduser/noble,now 3.137ubuntu1 all [installed,automatic]
+            nginx/now 1.24.0-2+ubuntu24.04.1+deb.sury.org+1 amd64 [installed,local]
+            nginx-common/now 1.24.0-2+ubuntu24.04.1+deb.sury.org+1 all [installed,local]
+            openssl/noble-updates,noble-security 3.0.13-0ubuntu3.6 amd64 [installed,upgradable to: 3.0.13-0ubuntu3.7]
+            wkhtmltox/now 1:0.12.6.1-2.jammy amd64 [installed,local]
+            zip/noble,now 3.0-13build1 amd64 [installed]
+            APT;
+
+        $this->assertSame([
+            ['name' => 'nginx', 'architecture' => 'amd64', 'version' => '1.24.0-2+ubuntu24.04.1+deb.sury.org+1'],
+            ['name' => 'nginx-common', 'architecture' => 'all', 'version' => '1.24.0-2+ubuntu24.04.1+deb.sury.org+1'],
+            ['name' => 'wkhtmltox', 'architecture' => 'amd64', 'version' => '1:0.12.6.1-2.jammy'],
+        ], ServerCollector::parseAptLocal($output));
+    }
+
+    public function testOnlyListsLocalPackagesWhenAptHasPackageLists(): void
+    {
+        $installed = "nginx/now 1.24.0-2 amd64 [installed,local]\nzip/noble,now 3.0-13build1 amd64 [installed]\n";
+        $collector = new ServerCollector(root: $this->root, aptLister: fn(string $option) => $option === '--installed' ? $installed : '');
+
+        // Without package lists, apt calls every package local
+        $this->assertNull($collector->collect()['local_packages']);
+
+        mkdir($this->root . '/var/lib/apt/lists', 0777, true);
+        touch($this->root . '/var/lib/apt/lists/archive.ubuntu.com_ubuntu_dists_noble_main_binary-amd64_Packages');
+
+        $this->assertSame([['name' => 'nginx', 'architecture' => 'amd64', 'version' => '1.24.0-2']], $collector->collect()['local_packages']);
+    }
+
+    /**
+     * Real history from a DDEV web container (Debian 13): the image's
+     * installs in April, and two removals in the same second in December.
+     */
+    public function testParsesAptHistory(): void
+    {
+        $entries = ServerCollector::parseAptHistory($this->fixture('apt/history-debian-13.txt'), new \DateTimeZone('UTC'));
+
+        $this->assertCount(14, $entries);
+        // The later of the two in the log first
+        $this->assertSame(['started_at' => '2026-12-02T23:02:07Z', 'tool' => 'apt-get', 'installed' => 0, 'upgraded' => 0, 'removed' => 6, 'failed' => false], $entries[0]);
+        $this->assertSame(2, $entries[1]['removed']);
+        $this->assertSame(['started_at' => '2026-04-17T18:37:45Z', 'tool' => 'apt-get', 'installed' => 61, 'upgraded' => 2, 'removed' => 0, 'failed' => false], $entries[13]);
+    }
+
+    public function testReadsAptHistoryInTheServersTimeZoneWithLastMonthsLog(): void
+    {
+        // Unattended upgrades on Ubuntu, in apt's format
+        $this->put('/var/log/apt/history.log', <<<'LOG'
+
+            Start-Date: 2026-12-03  06:25:12
+            Commandline: /usr/bin/unattended-upgrade
+            Upgrade: libssl3t64:amd64 (3.0.13-0ubuntu3.6, 3.0.13-0ubuntu3.7), openssl:amd64 (3.0.13-0ubuntu3.6, 3.0.13-0ubuntu3.7)
+            End-Date: 2026-12-03  06:25:20
+
+            Start-Date: 2026-12-02  14:00:01
+            Commandline: apt-get purge -y wkhtmltox
+            Requested-By: forge (1000)
+            Purge: wkhtmltox:amd64 (1:0.12.6.1-2.jammy)
+            Error: Sub-process /usr/bin/dpkg returned an error code (1)
+            End-Date: 2026-12-02  14:00:03
+
+            LOG);
+        $this->put('/etc/timezone', "Europe/Oslo\n");
+        $this->put('/var/log/apt/history.log.1.gz', (string)gzencode("Start-Date: 2026-11-20  06:10:00\nCommandline: /usr/bin/unattended-upgrade\nInstall: linux-image-6.8.0-90-generic:amd64 (6.8.0-90.91, automatic)\nEnd-Date: 2026-11-20  06:10:40\n"));
+
+        $history = (new ServerCollector(root: $this->root, aptLister: fn() => ''))->collect()['apt_history'];
+
+        $this->assertSame([
+            ['started_at' => '2026-12-03T05:25:12Z', 'tool' => 'unattended-upgrade', 'installed' => 0, 'upgraded' => 2, 'removed' => 0, 'failed' => false],
+            ['started_at' => '2026-12-02T13:00:01Z', 'tool' => 'apt-get', 'installed' => 0, 'upgraded' => 0, 'removed' => 1, 'failed' => true],
+            ['started_at' => '2026-11-20T05:10:00Z', 'tool' => 'unattended-upgrade', 'installed' => 1, 'upgraded' => 0, 'removed' => 0, 'failed' => false],
+        ], $history);
+    }
+
+    public function testHasNoAptHistoryWithoutTheLog(): void
+    {
+        $this->assertSame([], (new ServerCollector(root: $this->root, aptLister: fn() => ''))->collect()['apt_history']);
+    }
+
+    public function testFindsThePublicIpv4Addresses(): void
+    {
+        // As net_get_interfaces() returns them on a DigitalOcean droplet with Docker and Tailscale
+        $interfaces = [
+            'lo' => ['unicast' => [['flags' => 65609, 'family' => 2, 'address' => '127.0.0.1', 'netmask' => '255.0.0.0']], 'up' => true],
+            'eth0' => ['unicast' => [
+                ['flags' => 69699, 'family' => 17],
+                ['flags' => 69699, 'family' => 2, 'address' => '203.0.113.10', 'netmask' => '255.255.240.0'],
+                ['flags' => 69699, 'family' => 2, 'address' => '10.19.0.5', 'netmask' => '255.255.0.0'],
+                ['flags' => 69699, 'family' => 10, 'address' => '2a03:b0c0:3:d0::1a2b:1', 'netmask' => 'ffff:ffff:ffff:ffff::'],
+            ], 'up' => true],
+            'eth1' => ['unicast' => [['flags' => 69699, 'family' => 2, 'address' => '10.110.0.2', 'netmask' => '255.255.240.0']], 'up' => true],
+            'docker0' => ['unicast' => [['flags' => 4099, 'family' => 2, 'address' => '172.17.0.1', 'netmask' => '255.255.0.0']], 'up' => false],
+            'tailscale0' => ['unicast' => [['flags' => 69841, 'family' => 2, 'address' => '100.101.102.103', 'netmask' => '255.255.255.255']], 'up' => true],
+        ];
+
+        $this->assertSame(['203.0.113.10'], ServerCollector::publicIpv4($interfaces));
+        $this->assertSame([], ServerCollector::publicIpv4(['eth0' => ['unicast' => [['family' => 2, 'address' => '172.31.5.20']]]]));
+    }
     private function dpkgHash(string $status): string
     {
         $this->put('/etc/machine-id', 'abc');

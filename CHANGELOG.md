@@ -1,5 +1,12 @@
 # Release Notes for Parrot
 
+## Unreleased
+
+### Added
+- The server section includes `public_ipv4`: the public IPv4 addresses on the server's network interfaces, from `net_get_interfaces()`. The hub uses the first one for its "Copy SSH command" buttons.
+- The server section includes `local_packages`: installed packages that `apt list --installed` marks `local`, because no repository the server uses provides them, so apt never updates them. It is `null` when apt has no package lists.
+- The server section includes `apt_history`: apt's latest history entries from `/var/log/apt/history.log`, each with when it started, the program that ran apt, and how many packages it installed, upgraded and removed. Command lines aren't sent.
+
 ## 1.0.0-beta.1 - 2026-12-04
 
 ### Changed

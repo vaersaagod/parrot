@@ -14,6 +14,10 @@ Where each file comes from:
   None of the captured servers had a security update pending (unattended
   upgrades installs them), so there was no real output to use.
 - `*/debian-13*`: real output from a DDEV web container (Debian 13), trimmed.
+  `apt/history-debian-13.txt` is the container's whole apt history.
+- The `apt list --installed` output and Ubuntu's unattended-upgrade history
+  in ServerCollectorTest are hand-written in apt's format. The capture script
+  now saves both, along with the time zone, for a real sample next time.
 - `php-fpm/debian-13`: `/etc/php/8.5/fpm` from the same DDEV container (PHP
   8.5 from sury), with the `conf.d` symlinks replaced by the files they point
   to. DDEV changes a few settings (memory_limit, sendmail_path); a capture

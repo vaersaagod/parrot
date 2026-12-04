@@ -3,14 +3,18 @@
 namespace vaersaagod\parrot\collectors;
 
 use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
+use Exception;
 use RuntimeException;
 
 /**
- * The server section: OS, kernel, uptime, reboot-required, installed Debian
- * packages, pending upgrades, apt sources and when apt last refreshed its
- * package lists, free disk space, the PHP-FPM configuration (PhpFpmCollector)
- * and other Craft installs. Everything is read
- * as the site's own (unprivileged) user; nothing needs root.
+ * The server section: public IPv4 addresses, OS, kernel, uptime, reboot-required, installed Debian
+ * packages, pending upgrades, packages no repository provides, apt sources
+ * and when apt last refreshed its package lists, apt's recent history, free
+ * disk space, the PHP-FPM configuration (PhpFpmCollector) and other Craft
+ * installs. Everything is read as the site's own (unprivileged) user;
+ * nothing needs root.
  *
  * Plain PHP with no Craft dependencies. `$root` and `$aptLister` let the
  * tests point it at fixture files instead of the real server.
@@ -46,6 +50,17 @@ class ServerCollector extends Collector
      */
     public const APT_UPDATE_SUCCESS_STAMP = '/var/lib/apt/periodic/update-success-stamp';
 
+    /**
+     * @var string apt's log of every install, upgrade and removal, rotated
+     * monthly into history.log.1.gz and so on. Readable by every user.
+     */
+    public const APT_HISTORY_LOG = '/var/log/apt/history.log';
+
+    /**
+     * @var int How many of apt's latest history entries are sent
+     */
+    public const APT_HISTORY_ENTRIES = 10;
+
     // Private Properties
     // =========================================================================
 
@@ -55,7 +70,8 @@ class ServerCollector extends Collector
     private string $_root;
 
     /**
-     * @var Closure|null Returns the output of `apt list --upgradable` (tests only)
+     * @var Closure|null Returns the output of `apt list` with the option it's
+     * given, `--upgradable` or `--installed` (tests only)
      */
     private ?Closure $_aptLister;
 
@@ -108,14 +124,18 @@ class ServerCollector extends Collector
             'hostname' => (string)gethostname(),
         ];
 
+        $this->addIfCollected($data, 'public_ipv4', 'server.public-ipv4', fn() => $this->_publicIpv4());
+
         $this->addIfCollected($data, 'os', 'server.os', fn() => $this->_osRelease());
         $this->addIfCollected($data, 'kernel', 'server.kernel', fn() => php_uname('r'));
         $this->addIfCollected($data, 'booted_at', 'server.uptime', fn() => $this->_bootedAt());
         $this->addIfCollected($data, 'reboot_required', 'server.reboot-required', fn() => $this->_rebootRequired());
         $this->addIfCollected($data, 'dpkg', 'server.dpkg', fn() => $this->_dpkg());
         $this->addIfCollected($data, 'upgrades', 'server.upgrades', fn() => $this->_upgrades());
+        $this->addIfCollected($data, 'local_packages', 'server.local-packages', fn() => $this->_localPackages());
         $this->addIfCollected($data, 'apt_sources', 'server.apt-sources', fn() => $this->_aptSources());
         $this->addIfCollected($data, 'apt_lists_updated_at', 'server.apt-lists-updated', fn() => $this->_aptListsUpdatedAt());
+        $this->addIfCollected($data, 'apt_history', 'server.apt-history', fn() => $this->_aptHistory());
         $this->addIfCollected($data, 'disks', 'server.disks', fn() => $this->_disks());
         $this->addIfCollected($data, 'php_fpm', 'server.php-fpm', fn() => $this->_phpFpm());
         $this->addIfCollected($data, 'craft_installs', 'server.craft-installs', fn() => $this->_craftInstalls());
@@ -191,6 +211,124 @@ class ServerCollector extends Collector
         }
 
         return $upgrades;
+    }
+
+    /**
+     * The public IPv4 addresses among the server's network interfaces, in
+     * the order the interfaces come, as net_get_interfaces() returns them.
+     * Private, loopback, link-local and reserved addresses are left out, and
+     * so are carrier-grade NAT addresses (100.64.0.0/10), which Tailscale
+     * uses. A server behind NAT (AWS, say) has none.
+     *
+     * @param array<mixed> $interfaces
+     * @return string[]
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function publicIpv4(array $interfaces): array
+    {
+        $addresses = [];
+
+        foreach ($interfaces as $interface) {
+            foreach ((array)($interface['unicast'] ?? []) as $unicast) {
+                $address = $unicast['address'] ?? null;
+
+                if (!is_string($address) || filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                    continue;
+                }
+
+                // 100.64.0.0/10
+                if ((ip2long($address) & 0xFFC00000) === 0x64400000) {
+                    continue;
+                }
+
+                $addresses[] = $address;
+            }
+        }
+
+        return array_values(array_unique($addresses));
+    }
+
+    /**
+     * The installed packages that `apt list --installed` marks "local": no
+     * repository the server uses has their installed version, and none has
+     * a newer one, so apt never updates them. A package from a repository
+     * that has since been removed, or a .deb installed by hand.
+     *
+     * @param string $output
+     * @return array<int, array{name: string, architecture: string, version: string}>
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseAptLocal(string $output): array
+    {
+        $packages = [];
+
+        foreach (explode("\n", $output) as $line) {
+            if (preg_match('/^(?<name>[^\/\s]+)\/\S+\s+(?<version>\S+)\s+(?<architecture>\S+)\s+\[installed,local\]/', trim($line), $matches)) {
+                $packages[] = [
+                    'name' => $matches['name'],
+                    'architecture' => $matches['architecture'],
+                    'version' => $matches['version'],
+                ];
+            }
+        }
+
+        return $packages;
+    }
+
+    /**
+     * Parses apt's history log into its entries, newest first: when each
+     * started (in UTC), the program that ran apt, how many packages it
+     * installed, upgraded and removed, and whether it failed. Command lines
+     * aren't kept, only the program's name.
+     *
+     * @param string $contents
+     * @param DateTimeZone $timezone the server's, which apt writes the times in
+     * @return array<int, array{started_at: string, tool: string|null, installed: int, upgraded: int, removed: int, failed: bool}>
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function parseAptHistory(string $contents, DateTimeZone $timezone): array
+    {
+        $entries = [];
+
+        foreach (preg_split('/\n\s*\n/', trim($contents)) ?: [] as $block) {
+            $fields = [];
+
+            foreach (explode("\n", $block) as $line) {
+                if (preg_match('/^(?<key>[A-Za-z-]+):\s*(?<value>.*)$/', trim($line), $matches)) {
+                    $fields[$matches['key']] = $matches['value'];
+                }
+            }
+
+            // "2026-12-03  06:25:12", with two spaces
+            $startedAt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', (string)preg_replace('/\s+/', ' ', $fields['Start-Date'] ?? ''), $timezone);
+
+            if ($startedAt === false) {
+                continue;
+            }
+
+            $command = trim($fields['Commandline'] ?? '');
+
+            $entries[] = [
+                'started_at' => $startedAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+                'tool' => $command === '' ? null : basename((string)strtok($command, ' ')),
+                'installed' => self::_countPackages($fields['Install'] ?? ''),
+                'upgraded' => self::_countPackages($fields['Upgrade'] ?? ''),
+                'removed' => self::_countPackages($fields['Remove'] ?? '') + self::_countPackages($fields['Purge'] ?? ''),
+                'failed' => isset($fields['Error']),
+            ];
+        }
+
+        // Later in the log is newer, also within the same second (usort() keeps the order of equal entries)
+        $entries = array_reverse($entries);
+        usort($entries, fn(array $a, array $b) => strcmp($b['started_at'], $a['started_at']));
+
+        return $entries;
     }
 
     /**
@@ -312,6 +450,33 @@ class ServerCollector extends Collector
     }
 
     /**
+     * The packages in a history entry's list, like "openssl:amd64 (3.0.2-0ubuntu1.18, 3.0.2-0ubuntu1.19), libssl3:amd64 (…)".
+     *
+     * @param string $list
+     * @return int
+     */
+    private static function _countPackages(string $list): int
+    {
+        return (int)preg_match_all('/(?:^|, )[^\s,()]+:[^\s,()]+ \(/', $list);
+    }
+
+    /**
+     * The server's public IPv4 addresses (see publicIpv4()), for connecting
+     * to it with ssh.
+     *
+     * @return string[]
+     * @throws RuntimeException
+     */
+    private function _publicIpv4(): array
+    {
+        if (!function_exists('net_get_interfaces')) {
+            throw new RuntimeException('net_get_interfaces() is disabled.');
+        }
+
+        return self::publicIpv4((array)net_get_interfaces());
+    }
+
+    /**
      * A SHA-256 of /etc/machine-id. The hub uses it to tell which sites share
      * a server, and the raw id is never sent.
      *
@@ -415,26 +580,102 @@ class ServerCollector extends Collector
      */
     private function _upgrades(): array
     {
-        $output = $this->_aptLister !== null ? ($this->_aptLister)() : $this->_runAptList();
-
-        return self::parseAptUpgradable((string)$output);
+        return self::parseAptUpgradable($this->_aptList('--upgradable'));
     }
 
     /**
-     * Runs `apt list --upgradable`, which needs no root: it reads the package
-     * lists that apt's daily timer keeps up to date.
+     * The installed packages no repository provides (see parseAptLocal()),
+     * or null when apt has no package lists: then it calls every package
+     * local, as in a Docker image that deleted them.
      *
+     * @return array<int, array{name: string, architecture: string, version: string}>|null
+     */
+    private function _localPackages(): ?array
+    {
+        if ((glob($this->_root . '/var/lib/apt/lists/*_Packages*') ?: []) === []) {
+            return null;
+        }
+
+        return self::parseAptLocal($this->_aptList('--installed'));
+    }
+
+    /**
+     * apt's latest history entries (see parseAptHistory()), from this
+     * month's log and, when that has too few, last month's. Empty when apt
+     * has no history.
+     *
+     * @return array<int, array{started_at: string, tool: string|null, installed: int, upgraded: int, removed: int, failed: bool}>
+     * @throws RuntimeException
+     */
+    private function _aptHistory(): array
+    {
+        $timezone = $this->_serverTimezone();
+        $log = $this->_root . self::APT_HISTORY_LOG;
+        $entries = file_exists($log) ? self::parseAptHistory($this->_read(self::APT_HISTORY_LOG), $timezone) : [];
+
+        if (count($entries) < self::APT_HISTORY_ENTRIES && is_readable($log . '.1.gz')) {
+            $previous = @gzdecode((string)@file_get_contents($log . '.1.gz'));
+
+            if (is_string($previous)) {
+                array_push($entries, ...self::parseAptHistory($previous, $timezone));
+            }
+        }
+
+        return array_slice($entries, 0, self::APT_HISTORY_ENTRIES);
+    }
+
+    /**
+     * The server's time zone, which apt's history uses: /etc/timezone, or
+     * the zone /etc/localtime links to (newer releases have only that), or
+     * UTC.
+     *
+     * @return DateTimeZone
+     */
+    private function _serverTimezone(): DateTimeZone
+    {
+        $name = trim((string)@file_get_contents($this->_root . '/etc/timezone'));
+
+        if ($name === '') {
+            $link = @readlink($this->_root . '/etc/localtime');
+            $name = is_string($link) && str_contains($link, 'zoneinfo/') ? substr($link, strpos($link, 'zoneinfo/') + 9) : 'UTC';
+        }
+
+        try {
+            return new DateTimeZone($name);
+        } catch (Exception) {
+            return new DateTimeZone('UTC');
+        }
+    }
+
+    /**
+     * The output of `apt list` with an option.
+     *
+     * @param string $option
      * @return string
      * @throws RuntimeException
      */
-    private function _runAptList(): string
+    private function _aptList(string $option): string
+    {
+        return (string)($this->_aptLister !== null ? ($this->_aptLister)($option) : $this->_runAptList($option));
+    }
+
+    /**
+     * Runs `apt list --upgradable` or `apt list --installed`, which need no
+     * root: they read the package lists that apt's daily timer keeps up to
+     * date.
+     *
+     * @param string $option
+     * @return string
+     * @throws RuntimeException
+     */
+    private function _runAptList(string $option): string
     {
         if (!function_exists('proc_open')) {
             throw new RuntimeException('proc_open() is disabled, so apt cannot be run.');
         }
 
         $process = proc_open(
-            ['apt', 'list', '--upgradable'],
+            ['apt', 'list', $option],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             null,
@@ -454,7 +695,7 @@ class ServerCollector extends Collector
         while (proc_get_status($process)['running']) {
             if (microtime(true) > $deadline) {
                 proc_terminate($process);
-                throw new RuntimeException("apt list --upgradable took longer than {$this->_aptTimeout} seconds.");
+                throw new RuntimeException("apt list {$option} took longer than {$this->_aptTimeout} seconds.");
             }
 
             $output .= (string)stream_get_contents($pipes[1]);
@@ -469,7 +710,7 @@ class ServerCollector extends Collector
 
         // proc_close() returns -1 when the exit code was already collected by proc_get_status()
         if ($exitCode > 0) {
-            throw new RuntimeException('apt list --upgradable failed: ' . trim($errors));
+            throw new RuntimeException("apt list {$option} failed: " . trim($errors));
         }
 
         return $output;

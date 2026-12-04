@@ -30,6 +30,9 @@ run uname.txt uname -a
 run uptime.txt cat /proc/uptime
 run dpkg-status.txt cat /var/lib/dpkg/status
 run apt-upgradable.txt env LANG=C LC_ALL=C apt list --upgradable
+run apt-installed.txt env LANG=C LC_ALL=C apt list --installed
+run apt-lists.txt ls /var/lib/apt/lists
+run timezone.txt bash -c 'cat /etc/timezone; readlink /etc/localtime'
 run updates-available.txt cat /var/lib/update-notifier/updates-available
 run reboot-required.txt ls -l --time-style=full-iso /var/run/reboot-required /var/run/reboot-required.pkgs
 run reboot-required-pkgs.txt cat /var/run/reboot-required.pkgs
