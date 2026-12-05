@@ -17,6 +17,7 @@ use vaersaagod\parrot\collectors\PluginsCollector;
 use vaersaagod\parrot\collectors\ServerCollector;
 use vaersaagod\parrot\collectors\SiteCollector;
 use vaersaagod\parrot\Parrot;
+use vaersaagod\parrot\transport\CheckIn;
 use vaersaagod\parrot\transport\HubException;
 use vaersaagod\parrot\transport\Sender;
 use vaersaagod\parrot\transport\Signer;
@@ -40,7 +41,7 @@ class Reports extends Component
     public const SCHEMA_VERSION = 1;
 
     /**
-     * @var string Sent by the hourly scheduled job
+     * @var string Sent by the hourly scheduled job, or when a check-in finds the hourly report due
      */
     public const TRIGGER_SCHEDULED = 'scheduled';
 
@@ -53,6 +54,16 @@ class Reports extends Component
      * @var string Run by hand
      */
     public const TRIGGER_MANUAL = 'manual';
+
+    /**
+     * @var string Sent when a check-in finds that someone pressed Refresh in the hub
+     */
+    public const TRIGGER_REFRESH = 'refresh';
+
+    /**
+     * @var string Sent when a check-in finds a change since the last report (a reboot, the queue)
+     */
+    public const TRIGGER_CHANGE = 'change';
 
     // Public Methods
     // =========================================================================
@@ -141,6 +152,35 @@ class Reports extends Component
     }
 
     /**
+     * Checks in with the hub: asks whether it wants a report, sending the
+     * server's boot time and the queue's counts so it can notice a change.
+     * Either is sent as null when it can't be read. Short timeouts, since
+     * this runs every minute.
+     *
+     * @return string|null The trigger the hub wants a report with (one of CheckIn::TRIGGERS), or null
+     * @throws InvalidConfigException if the hub URL or the key is missing or malformed
+     * @throws HubException if the hub could not be reached or refused the check-in
+     * @throws JsonException
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public function checkIn(): ?string
+    {
+        $checkIn = new CheckIn(
+            Craft::createGuzzleClient(['connect_timeout' => 5, 'timeout' => 10]),
+            $this->getHubUrl(),
+            $this->getSigner(),
+        );
+
+        return $checkIn->ask(
+            Parrot::getInstance()->getVersion(),
+            $this->_quietly(fn() => (new ServerCollector())->bootedAt()),
+            $this->_quietly(fn() => (new SiteCollector())->queue()),
+        );
+    }
+
+    /**
      * @return string The hub's base URL
      * @throws InvalidConfigException if it is missing or not an http(s) URL
      *
@@ -186,6 +226,23 @@ class Reports extends Component
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The value, or null if reading it failed. For check-ins, where a value
+     * that can't be read is left for the next report to explain.
+     *
+     * @template T
+     * @param callable(): T $read
+     * @return T|null
+     */
+    private function _quietly(callable $read): mixed
+    {
+        try {
+            return $read();
+        } catch (Throwable) {
+            return null;
+        }
+    }
 
     /**
      * Runs a collector and adds its errors to `$errors`. A collector that

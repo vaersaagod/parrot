@@ -2,16 +2,15 @@
 
 namespace vaersaagod\parrot\console\controllers;
 
-use Craft;
 use craft\console\Controller;
 use craft\helpers\Console;
 use craft\helpers\Json;
 
 use JsonException;
 
+use vaersaagod\parrot\console\SendsReports;
 use vaersaagod\parrot\Parrot;
 use vaersaagod\parrot\services\Reports;
-use vaersaagod\parrot\transport\HubException;
 
 use yii\base\InvalidConfigException;
 use yii\console\ExitCode;
@@ -24,6 +23,11 @@ use yii\console\ExitCode;
  */
 class ReportController extends Controller
 {
+    // Traits
+    // =========================================================================
+
+    use SendsReports;
+
     // Const Properties
     // =========================================================================
 
@@ -97,7 +101,7 @@ class ReportController extends Controller
             sleep(random_int(0, min($this->jitter, self::MAX_JITTER)));
         }
 
-        return $this->_send($this->deploy ? Reports::TRIGGER_DEPLOY : Reports::TRIGGER_SCHEDULED);
+        return $this->sendReport($this->deploy ? Reports::TRIGGER_DEPLOY : Reports::TRIGGER_SCHEDULED);
     }
 
     /**
@@ -117,7 +121,7 @@ class ReportController extends Controller
             $hubUrl = $reports->getHubUrl();
             $siteId = $reports->getSigner()->getSiteId();
         } catch (InvalidConfigException $e) {
-            return $this->_fail($e->getMessage(), ExitCode::CONFIG);
+            return $this->reportFailed($e->getMessage(), ExitCode::CONFIG);
         }
 
         $this->stdout("Sending a report to {$hubUrl} as site {$siteId}." . PHP_EOL);
@@ -126,7 +130,7 @@ class ReportController extends Controller
             $this->stdout('TORTUGA_URL is not https://, so the report is not encrypted on its way.' . PHP_EOL, Console::FG_YELLOW);
         }
 
-        return $this->_send(Reports::TRIGGER_MANUAL);
+        return $this->sendReport(Reports::TRIGGER_MANUAL);
     }
 
     /**
@@ -147,49 +151,5 @@ class ReportController extends Controller
         $this->stdout(Json::encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL);
 
         return ExitCode::OK;
-    }
-
-    // Private Methods
-    // =========================================================================
-
-    /**
-     * @param string $trigger
-     * @return int
-     * @throws JsonException
-     */
-    private function _send(string $trigger): int
-    {
-        try {
-            $result = Parrot::getInstance()->getReports()->send($trigger);
-        } catch (InvalidConfigException $e) {
-            return $this->_fail($e->getMessage(), ExitCode::CONFIG);
-        } catch (HubException $e) {
-            return $this->_fail($e->getMessage(), ExitCode::UNAVAILABLE);
-        }
-
-        $lists = match (count($result['lists'])) {
-            0 => '',
-            1 => " with the {$result['lists'][0]} package list, which the hub asked for",
-            default => ' with the ' . implode(' and ', $result['lists']) . ' package lists, which the hub asked for',
-        };
-
-        $this->stdout("Report sent{$lists}. The hub's id for it is {$result['report_id']}." . PHP_EOL, Console::FG_GREEN);
-
-        return ExitCode::OK;
-    }
-
-    /**
-     * Prints and logs why no report was sent.
-     *
-     * @param string $message
-     * @param int $exitCode
-     * @return int
-     */
-    private function _fail(string $message, int $exitCode): int
-    {
-        Craft::error("Report not sent: {$message}", __METHOD__);
-        $this->stderr("Report not sent: {$message}" . PHP_EOL, Console::FG_RED);
-
-        return $exitCode;
     }
 }

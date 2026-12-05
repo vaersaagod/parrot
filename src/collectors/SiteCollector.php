@@ -92,7 +92,7 @@ class SiteCollector extends Collector
         $this->addIfCollected($data, 'config', 'site.config', fn() => $this->_config());
         $this->addIfCollected($data, 'pending_migrations', 'site.migrations', fn() => Craft::$app->getUpdates()->getPendingMigrationHandles(true));
         $this->addIfCollected($data, 'project_config_pending', 'site.project-config', fn() => $this->_projectConfigPending());
-        $this->addIfCollected($data, 'queue', 'site.queue', fn() => $this->_queue());
+        $this->addIfCollected($data, 'queue', 'site.queue', fn() => $this->queue());
         $this->addIfCollected($data, 'admin_ids', 'site.admins', fn() => $this->_adminIds());
         $this->addIfCollected($data, 'two_factor', 'site.two-factor', fn() => $this->_twoFactor());
         $this->addIfCollected($data, 'deprecations', 'site.deprecations', fn() => $this->_deprecations());
@@ -370,6 +370,45 @@ class SiteCollector extends Collector
         ];
     }
 
+    /**
+     * Failed jobs, jobs waiting to run and when the oldest of those was
+     * pushed, or null for a queue that isn't Craft's own database queue.
+     *
+     * Counted here: Queue::getTotalFailed() and getTotalWaiting() first update
+     * rows (they move expired jobs back to waiting). Also sent by check-ins,
+     * so the hub notices failed jobs coming or going, and a stuck queue.
+     *
+     * @return array{failed: int, waiting: int, oldest_waiting_at: string|null}|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public function queue(): ?array
+    {
+        $queue = Craft::$app->getQueue();
+
+        if (!$queue instanceof Queue) {
+            return null;
+        }
+
+        $jobs = (new Query())
+            ->from($queue->tableName)
+            ->where(['channel' => $queue->channel ?? 'queue']);
+
+        $waiting = (clone $jobs)
+            ->andWhere(['fail' => false, 'timeUpdated' => null])
+            ->andWhere('[[timePushed]] + [[delay]] <= :time', ['time' => time()]);
+
+        $db = Compat::queueDb($queue);
+        $oldest = (clone $waiting)->min('timePushed', $db);
+
+        return [
+            'failed' => (int)(clone $jobs)->andWhere(['fail' => true])->count('*', $db),
+            'waiting' => (int)$waiting->count('*', $db),
+            'oldest_waiting_at' => $oldest === null ? null : gmdate('Y-m-d\TH:i:s\Z', (int)$oldest),
+        ];
+    }
+
     // Private Methods
     // =========================================================================
 
@@ -466,41 +505,6 @@ class SiteCollector extends Collector
         }
 
         return self::configsDiffer((array)$projectConfig->get(), (array)$projectConfig->get(null, true));
-    }
-
-    /**
-     * Failed jobs, jobs waiting to run and when the oldest of those was
-     * pushed, or null for a queue that isn't Craft's own database queue.
-     *
-     * Counted here: Queue::getTotalFailed() and getTotalWaiting() first update
-     * rows (they move expired jobs back to waiting).
-     *
-     * @return array{failed: int, waiting: int, oldest_waiting_at: string|null}|null
-     */
-    private function _queue(): ?array
-    {
-        $queue = Craft::$app->getQueue();
-
-        if (!$queue instanceof Queue) {
-            return null;
-        }
-
-        $jobs = (new Query())
-            ->from($queue->tableName)
-            ->where(['channel' => $queue->channel ?? 'queue']);
-
-        $waiting = (clone $jobs)
-            ->andWhere(['fail' => false, 'timeUpdated' => null])
-            ->andWhere('[[timePushed]] + [[delay]] <= :time', ['time' => time()]);
-
-        $db = Compat::queueDb($queue);
-        $oldest = (clone $waiting)->min('timePushed', $db);
-
-        return [
-            'failed' => (int)(clone $jobs)->andWhere(['fail' => true])->count('*', $db),
-            'waiting' => (int)$waiting->count('*', $db),
-            'oldest_waiting_at' => $oldest === null ? null : gmdate('Y-m-d\TH:i:s\Z', (int)$oldest),
-        ];
     }
 
     /**

@@ -1,5 +1,11 @@
 # Release Notes for Parrot
 
+## Unreleased
+
+### Added
+- `parrot/check-in`, to run every minute from the Forge scheduled job instead of the hourly `parrot/report`. It asks the hub whether it wants a report and sends one when it does: hourly, when the server has rebooted or the queue's failed jobs or stuck state have changed since the last report, and when someone presses Refresh on the site's or server's page in the hub. The check-in sends the plugin version, the server's boot time and the queue's counts. It takes no other instructions from the hub.
+- Reports have two more triggers: `refresh` and `change`.
+
 ## 1.0.0-beta.3 - 2026-12-04
 
 ### Added

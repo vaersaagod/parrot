@@ -128,7 +128,7 @@ class ServerCollector extends Collector
 
         $this->addIfCollected($data, 'os', 'server.os', fn() => $this->_osRelease());
         $this->addIfCollected($data, 'kernel', 'server.kernel', fn() => php_uname('r'));
-        $this->addIfCollected($data, 'booted_at', 'server.uptime', fn() => $this->_bootedAt());
+        $this->addIfCollected($data, 'booted_at', 'server.uptime', fn() => $this->bootedAt());
         $this->addIfCollected($data, 'reboot_required', 'server.reboot-required', fn() => $this->_rebootRequired());
         $this->addIfCollected($data, 'dpkg', 'server.dpkg', fn() => $this->_dpkg());
         $this->addIfCollected($data, 'upgrades', 'server.upgrades', fn() => $this->_upgrades());
@@ -369,6 +369,25 @@ class ServerCollector extends Collector
         return $sources;
     }
 
+    /**
+     * When the server booted, rounded down to the minute so the value (and so
+     * the report) does not change between runs. Also sent by check-ins, so
+     * the hub notices a reboot.
+     *
+     * @return string
+     * @throws RuntimeException if /proc/uptime can't be read
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public function bootedAt(): string
+    {
+        $uptime = (float)explode(' ', $this->_read('/proc/uptime'))[0];
+        $bootedAt = ($this->_now ?? time()) - (int)$uptime;
+
+        return gmdate('Y-m-d\TH:i:00\Z', $bootedAt - $bootedAt % 60);
+    }
+
     // Private Methods
     // =========================================================================
 
@@ -520,20 +539,6 @@ class ServerCollector extends Collector
             'codename' => $values['VERSION_CODENAME'] ?? $values['UBUNTU_CODENAME'] ?? null,
             'pretty_name' => $values['PRETTY_NAME'] ?? null,
         ];
-    }
-
-    /**
-     * When the server booted, rounded down to the minute so the value (and so
-     * the report) does not change between runs.
-     *
-     * @return string
-     */
-    private function _bootedAt(): string
-    {
-        $uptime = (float)explode(' ', $this->_read('/proc/uptime'))[0];
-        $bootedAt = ($this->_now ?? time()) - (int)$uptime;
-
-        return gmdate('Y-m-d\TH:i:00\Z', $bootedAt - $bootedAt % 60);
     }
 
     /**

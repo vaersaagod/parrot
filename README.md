@@ -2,7 +2,7 @@
 
 Sits on a Craft site and tells Tortuga, Værsågod's fleet monitoring hub, everything it sees: the site's versions, packages and server state.
 
-The plugin is **report only**. It never changes the site: no updates, no cache clears, no writes to project config, and it never asks Craft's API for update info (that request can write licence keys). It only runs from the console, from cron and the deploy script.
+The plugin is **report only**. It never changes the site: no updates, no cache clears, no writes to project config, and it never asks Craft's API for update info (that request can write licence keys). It only runs from the console, from cron and the deploy script. Every minute it checks in with the hub, which answers whether it wants a report; sending its report is the only thing it ever does for the hub.
 
 ## Requirements
 
@@ -63,11 +63,13 @@ return [
 
 1. Create the site in the hub. Its page shows the key once, along with the lines below.
 2. Add `TORTUGA_URL` and `TORTUGA_KEY` to the site's environment in Forge.
-3. Add an hourly Forge scheduled job, run as the site user:
+3. Add a Forge scheduled job that runs every minute, as the site user:
 
    ```bash
-   /home/forge/example.no/craft parrot/report --jitter=600
+   /home/forge/example.no/craft parrot/check-in
    ```
+
+   It asks the hub whether it wants a report, and sends one when it does: every hour, when the server has rebooted or the queue has changed since the last report, and when someone presses Refresh in the hub.
 
 4. Add this as the last line of the Forge deploy script:
 
@@ -77,13 +79,20 @@ return [
 
 5. Check the setup by running `./craft parrot/report/test` in the site's folder on the server.
 
+Sites set up with an hourly `parrot/report --jitter=600` job keep working. Change the job to `parrot/check-in`, every minute, to get Refresh and quicker updates.
+
 `craft` runs with the server's `php`. Forge servers have one PHP version installed, so that is the site's. On a server with several, start the commands with the site's binary (`php8.3 craft …`); the hub flags a site whose cron job runs another PHP than its website.
 
 ## Commands
 
 ```bash
-# Send the report (hourly from cron); --jitter=600 first waits up to 10 minutes,
-# so the sites on a server don't all report at the same moment
+# Ask the hub whether it wants a report, and send one if it does (every minute
+# from cron). It first waits up to 15 seconds (--jitter), so the sites on a
+# server don't all start at once
+./craft parrot/check-in
+
+# Send the report now; the hourly job of sites set up before check-ins.
+# --jitter=600 first waits up to 10 minutes
 ./craft parrot/report --jitter=600
 
 # Send a deploy report, with the commit, branch and author from Forge's deploy script
@@ -101,7 +110,9 @@ return [
 
 Without `TORTUGA_URL` and `TORTUGA_KEY`, `parrot/report` sends nothing and exits successfully, so local copies of a site stay quiet. When a report can't be sent, the reason is printed and written to Craft's log, and the next hourly report tries again.
 
-Reports are signed with the site's key. The package lists and the PHP-FPM configuration are only sent when the hub asks for them, which it does when they have changed; otherwise only their hashes go.
+A check-in sends the plugin version, the server's boot time and the queue's counts (failed, waiting and the oldest waiting job), the values the hub compares with the last report to notice a change. A check-in that can't reach the hub is printed but not logged, so the hub being down doesn't fill Craft's log every minute; a report that fails is logged. While a report is being sent, the next check-in skips.
+
+Reports and check-ins are signed with the site's key. The package lists and the PHP-FPM configuration are only sent when the hub asks for them, which it does when they have changed; otherwise only their hashes go.
 
 ## What is reported
 
