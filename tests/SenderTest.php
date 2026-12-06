@@ -12,6 +12,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
+use vaersaagod\parrot\transport\GuzzleTransport;
 use vaersaagod\parrot\transport\HubException;
 use vaersaagod\parrot\transport\Sender;
 use vaersaagod\parrot\transport\Signer;
@@ -187,7 +188,7 @@ class SenderTest extends TestCase
         $stack = HandlerStack::create(new MockHandler($responses));
         $stack->push(Middleware::history($this->requests));
 
-        return new Sender(new Client(['handler' => $stack]), 'https://tortuga.example.com/', new Signer('tsk_12_' . self::SECRET));
+        return new Sender(new GuzzleTransport(new Client(['handler' => $stack])), 'https://tortuga.example.com/', new Signer('tsk_12_' . self::SECRET));
     }
 
     /**

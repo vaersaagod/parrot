@@ -13,11 +13,12 @@ use RuntimeException;
  * packages, pending upgrades, packages no repository provides, apt sources
  * and when apt last refreshed its package lists, apt's recent history, free
  * disk space, the PHP-FPM configuration (PhpFpmCollector) and other Craft
- * installs. Everything is read as the site's own (unprivileged) user;
- * nothing needs root.
+ * installs. Everything is read as an unprivileged user (the site's own, or
+ * the one the server reporter runs as); nothing needs root.
  *
- * Plain PHP with no Craft dependencies. `$root` and `$aptLister` let the
- * tests point it at fixture files instead of the real server.
+ * Plain PHP with no Craft dependencies, so the server reporter can use it.
+ * `$root` and `$aptLister` let the tests point it at fixture files instead
+ * of the real server.
  *
  * @author Værsågod
  * @since 1.0.0
@@ -60,6 +61,16 @@ class ServerCollector extends Collector
      * @var int How many of apt's latest history entries are sent
      */
     public const APT_HISTORY_ENTRIES = 10;
+
+    /**
+     * @var string[] Glob patterns that find Craft installs on a Forge server
+     * (each site's folder, and Envoyer-style releases), so the hub can list
+     * the ones that are not onboarded
+     */
+    public const DEFAULT_CRAFT_INSTALL_PATTERNS = [
+        '/home/*/*/craft',
+        '/home/*/*/current/craft',
+    ];
 
     // Private Properties
     // =========================================================================

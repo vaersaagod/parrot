@@ -125,6 +125,21 @@ No content, environment values or secrets are ever sent, and nothing about users
 
 Server data is read as the site's own user. Nothing needs root.
 
+## Servers without Craft
+
+Servers that run no Craft site (image proxies, the hub's own server) are reported by the **server reporter**, `parrot-server.phar`, built from this repository and attached to every release. It needs PHP 8.0 or later on the command line and nothing else: no Craft, no Composer. It sends only the server section above, signed with a key issued for the server, and checks in every minute like the plugin:
+
+```bash
+php parrot-server.phar check-in   # every minute, from a Forge scheduled job
+php parrot-server.phar report     # send a report now
+php parrot-server.phar test       # check the setup
+php parrot-server.phar preview    # print the report without sending it
+```
+
+It reads `TORTUGA_URL` and the server's key (`tsv_…`) from `parrot.env` next to the phar. Add the server on the hub's Servers page, which shows the steps; the hub's docs cover setting it up and updating it.
+
+Like the plugin, the reporter only reads, and sending its report is the only thing it does for the hub. It never updates itself: servers get a new version when someone downloads it.
+
 ## Development
 
 ```bash
@@ -132,7 +147,10 @@ composer install
 composer test       # PHPUnit
 composer check-cs   # ECS
 composer phpstan    # PHPStan, which also checks PHP 8.0 compatibility
+composer build-phar # build/parrot-server.phar, the server reporter
 ```
+
+Pushing a release tag runs `.github/workflows/release.yml`, which tests, builds the server reporter from the tagged code and publishes the GitHub release with the phar, its checksum and the version's changelog.
 
 `scripts/capture-server-sample.sh` captures what the plugin reads on a server (read only), to turn into test fixtures.
 

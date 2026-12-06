@@ -18,6 +18,7 @@ use vaersaagod\parrot\collectors\ServerCollector;
 use vaersaagod\parrot\collectors\SiteCollector;
 use vaersaagod\parrot\Parrot;
 use vaersaagod\parrot\transport\CheckIn;
+use vaersaagod\parrot\transport\GuzzleTransport;
 use vaersaagod\parrot\transport\HubException;
 use vaersaagod\parrot\transport\Sender;
 use vaersaagod\parrot\transport\Signer;
@@ -143,7 +144,7 @@ class Reports extends Component
     {
         // Before collecting, so a configuration error doesn't wait for apt
         $sender = new Sender(
-            Craft::createGuzzleClient(['connect_timeout' => 10, 'timeout' => 30]),
+            new GuzzleTransport(Craft::createGuzzleClient(['connect_timeout' => 10, 'timeout' => 30])),
             $this->getHubUrl(),
             $this->getSigner(),
         );
@@ -168,7 +169,7 @@ class Reports extends Component
     public function checkIn(): ?string
     {
         $checkIn = new CheckIn(
-            Craft::createGuzzleClient(['connect_timeout' => 5, 'timeout' => 10]),
+            new GuzzleTransport(Craft::createGuzzleClient(['connect_timeout' => 5, 'timeout' => 10])),
             $this->getHubUrl(),
             $this->getSigner(),
         );
@@ -204,7 +205,7 @@ class Reports extends Component
 
     /**
      * @return Signer A signer with the site's key
-     * @throws InvalidConfigException if the key is missing or malformed
+     * @throws InvalidConfigException if the key is missing, malformed or a server's key
      *
      * @author Værsågod
      * @since 1.0.0
@@ -218,10 +219,16 @@ class Reports extends Component
         }
 
         try {
-            return new Signer($key);
+            $signer = new Signer($key);
         } catch (InvalidArgumentException $e) {
             throw new InvalidConfigException('TORTUGA_KEY: ' . $e->getMessage(), 0, $e);
         }
+
+        if ($signer->isServerKey()) {
+            throw new InvalidConfigException('TORTUGA_KEY is a server\'s key (tsv_…), for the server reporter. A site needs its own key, from the site\'s page in the hub.');
+        }
+
+        return $signer;
     }
 
     // Private Methods

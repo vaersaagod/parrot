@@ -1,4 +1,6 @@
 /.gitattributes export-ignore
+/.github export-ignore
+/bin export-ignore
 /.gitignore export-ignore
 /ecs.php export-ignore
 /phpstan.neon export-ignore

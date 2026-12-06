@@ -1,0 +1,5 @@
+#!/usr/bin/env php
+<?php
+
+// Runs the server reporter from a checkout: bin/parrot-server <command>
+require __DIR__ . '/parrot-server.php';

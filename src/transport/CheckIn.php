@@ -2,22 +2,22 @@
 
 namespace vaersaagod\parrot\transport;
 
-use GuzzleHttp\ClientInterface;
-use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
 
 /**
  * Asks the hub whether it wants a report: POST /api/v1/check-ins, signed
- * like a report, every minute from `parrot/check-in`.
+ * like a report, every minute from `parrot/check-in`, or POST
+ * /api/v1/server-check-ins from the server reporter's `check-in`.
  *
  * The check-in carries the plugin version, the server's boot time and the
- * queue's counts, so the hub can notice a reboot or a queue change. The hub
+ * queue's counts (null from the server reporter), so the hub can notice a
+ * reboot or a queue change. The hub
  * answers 200 {"report": "scheduled"}, "change" or "refresh", naming the
  * trigger to report with, or {"report": null}. Anything else in the answer
  * is ignored: the only thing the plugin ever does for the hub is send its
  * report.
  *
- * Plain PHP with no Craft dependencies, so it can be unit tested.
+ * Plain PHP with no Craft dependencies, so the server reporter can use it.
  *
  * @author Værsågod
  * @since 1.0.0
@@ -36,9 +36,9 @@ class CheckIn
     // =========================================================================
 
     /**
-     * @var ClientInterface
+     * @var Transport
      */
-    private ClientInterface $_http;
+    private Transport $_transport;
 
     /**
      * @var string
@@ -54,14 +54,15 @@ class CheckIn
     // =========================================================================
 
     /**
-     * @param ClientInterface $http
+     * @param Transport $transport
      * @param string $hubUrl The hub's base URL, e.g. https://tortuga.example.com
      * @param Signer $signer
+     * @param string $path The endpoint's path on the hub
      */
-    public function __construct(ClientInterface $http, string $hubUrl, Signer $signer)
+    public function __construct(Transport $transport, string $hubUrl, Signer $signer, string $path = '/api/v1/check-ins')
     {
-        $this->_http = $http;
-        $this->_endpoint = rtrim($hubUrl, '/') . '/api/v1/check-ins';
+        $this->_transport = $transport;
+        $this->_endpoint = rtrim($hubUrl, '/') . $path;
         $this->_signer = $signer;
     }
 
@@ -87,24 +88,14 @@ class CheckIn
             'queue' => $queue,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
-        try {
-            $response = $this->_http->request('POST', $this->_endpoint, [
-                'headers' => [
-                    // Without it, Laravel answers validation errors with a redirect
-                    'Accept' => 'application/json',
-                    'Content-Type' => 'application/json',
-                ] + $this->_signer->headers($body),
-                'body' => $body,
-                'http_errors' => false,
-                // A redirect means TORTUGA_URL is wrong; following it would turn the POST into a GET
-                'allow_redirects' => false,
-            ]);
-        } catch (GuzzleException $e) {
-            throw new HubException("Could not reach the hub at {$this->_endpoint}: {$e->getMessage()}", null, $e);
-        }
+        $response = $this->_transport->post($this->_endpoint, [
+            // Without it, Laravel answers validation errors with a redirect
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+        ] + $this->_signer->headers($body), $body);
 
-        $status = $response->getStatusCode();
-        $answer = json_decode((string)$response->getBody(), true);
+        $status = $response->status;
+        $answer = json_decode($response->body, true);
 
         if ($status !== 200 || !is_array($answer) || !array_key_exists('report', $answer)) {
             $message = is_array($answer) && is_string($answer['message'] ?? null) ? ': ' . mb_substr($answer['message'], 0, 500) : '.';

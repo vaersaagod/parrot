@@ -4,6 +4,7 @@ namespace vaersaagod\parrot\models;
 
 use craft\base\Model;
 use craft\helpers\App;
+use vaersaagod\parrot\collectors\ServerCollector;
 
 /**
  * Parrot settings
@@ -33,10 +34,7 @@ class Settings extends Model
     /**
      * @var string[] Glob patterns that find Craft installs on the server, so the hub can list the ones that are not onboarded
      */
-    public array $craftInstallPatterns = [
-        '/home/*/*/craft',
-        '/home/*/*/current/craft',
-    ];
+    public array $craftInstallPatterns = ServerCollector::DEFAULT_CRAFT_INSTALL_PATTERNS;
 
     /**
      * @var int How many seconds `apt list --upgradable` may take before it is given up on

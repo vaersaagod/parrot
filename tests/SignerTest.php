@@ -36,6 +36,21 @@ class SignerTest extends TestCase
         ], $signer->headers('{}', 1764720000, '0123456789abcdef0123456789abcdef'));
     }
 
+    public function testSignsAsAServerWithAServersKey(): void
+    {
+        $signer = new Signer('tsv_7_' . self::SECRET);
+
+        $this->assertTrue($signer->isServerKey());
+        $this->assertFalse((new Signer('tsk_7_' . self::SECRET))->isServerKey());
+        $this->assertSame(7, $signer->getId());
+        $this->assertSame([
+            'X-Tortuga-Server' => '7',
+            'X-Tortuga-Timestamp' => '1764720000',
+            'X-Tortuga-Nonce' => '0123456789abcdef0123456789abcdef',
+            'X-Tortuga-Signature' => Signer::signature(self::SECRET, 1764720000, '0123456789abcdef0123456789abcdef', '{}'),
+        ], $signer->headers('{}', 1764720000, '0123456789abcdef0123456789abcdef'));
+    }
+
     public function testUsesTheTimeAndANewNonceForEveryRequest(): void
     {
         $signer = new Signer('tsk_12_' . self::SECRET);
@@ -66,6 +81,7 @@ class SignerTest extends TestCase
             'no secret' => ['tsk_12_'],
             'space in the secret' => ['tsk_12_abc def'],
             'pasted with the variable name' => ['TORTUGA_KEY=tsk_12_' . self::SECRET],
+            'unknown prefix' => ['tsx_12_' . self::SECRET],
         ];
     }
 

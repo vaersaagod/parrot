@@ -32,6 +32,7 @@
         "hasCpSection": false
     },
     "scripts": {
+        "build-phar": "@php -d phar.readonly=0 scripts/build-phar.php",
         "check-cs": "ecs check --ansi",
         "fix-cs": "ecs check --ansi --fix",
         "phpstan": "phpstan --memory-limit=1G",

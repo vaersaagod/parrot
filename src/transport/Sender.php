@@ -2,13 +2,11 @@
 
 namespace vaersaagod\parrot\transport;
 
-use GuzzleHttp\ClientInterface;
-use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
-use Psr\Http\Message\ResponseInterface;
 
 /**
- * Sends a report to the hub's POST /api/v1/reports.
+ * Sends a report to the hub: a site's to POST /api/v1/reports, a server's
+ * from the server reporter to POST /api/v1/server-reports.
  *
  * The lists (composer.packages, server.dpkg.packages and
  * server.php_fpm.versions) are large and rarely change, so the report first
@@ -16,7 +14,7 @@ use Psr\Http\Message\ResponseInterface;
  * know a hash it answers 200 {"need": ["composer", "dpkg"]}, and the report
  * is sent again with those lists. A report that was stored is answered 202 {"report_id": 123}.
  *
- * Plain PHP with no Craft dependencies, so it can be unit tested.
+ * Plain PHP with no Craft dependencies, so the server reporter can use it.
  *
  * @author Værsågod
  * @since 1.0.0
@@ -35,9 +33,9 @@ class Sender
     // =========================================================================
 
     /**
-     * @var ClientInterface
+     * @var Transport
      */
-    private ClientInterface $_http;
+    private Transport $_transport;
 
     /**
      * @var string
@@ -53,14 +51,15 @@ class Sender
     // =========================================================================
 
     /**
-     * @param ClientInterface $http
+     * @param Transport $transport
      * @param string $hubUrl The hub's base URL, e.g. https://tortuga.example.com
      * @param Signer $signer
+     * @param string $path The endpoint's path on the hub
      */
-    public function __construct(ClientInterface $http, string $hubUrl, Signer $signer)
+    public function __construct(Transport $transport, string $hubUrl, Signer $signer, string $path = '/api/v1/reports')
     {
-        $this->_http = $http;
-        $this->_endpoint = rtrim($hubUrl, '/') . '/api/v1/reports';
+        $this->_transport = $transport;
+        $this->_endpoint = rtrim($hubUrl, '/') . $path;
         $this->_signer = $signer;
     }
 
@@ -141,24 +140,14 @@ class Sender
     {
         $body = json_encode($report, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-        try {
-            $response = $this->_http->request('POST', $this->_endpoint, [
-                'headers' => [
-                    // Without it, Laravel answers validation errors with a redirect
-                    'Accept' => 'application/json',
-                    'Content-Type' => 'application/json',
-                ] + $this->_signer->headers($body),
-                'body' => $body,
-                'http_errors' => false,
-                // A redirect means TORTUGA_URL is wrong; following it would turn the POST into a GET
-                'allow_redirects' => false,
-            ]);
-        } catch (GuzzleException $e) {
-            throw new HubException("Could not reach the hub at {$this->_endpoint}: {$e->getMessage()}", null, $e);
-        }
+        $response = $this->_transport->post($this->_endpoint, [
+            // Without it, Laravel answers validation errors with a redirect
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+        ] + $this->_signer->headers($body), $body);
 
-        $status = $response->getStatusCode();
-        $answer = json_decode((string)$response->getBody(), true);
+        $status = $response->status;
+        $answer = json_decode($response->body, true);
         $answer = is_array($answer) ? $answer : [];
 
         if ($status === 202 && is_int($answer['report_id'] ?? null)) {
@@ -177,15 +166,15 @@ class Sender
      *
      * @param int $status
      * @param array<mixed> $answer The decoded JSON body, or [] if it was not JSON
-     * @param ResponseInterface $response
+     * @param TransportResponse $response
      * @return string
      */
-    private function _describe(int $status, array $answer, ResponseInterface $response): string
+    private function _describe(int $status, array $answer, TransportResponse $response): string
     {
         $message = is_string($answer['message'] ?? null) ? mb_substr($answer['message'], 0, 500) : null;
 
         if ($status >= 300 && $status < 400) {
-            return "The hub answered with a redirect to {$response->getHeaderLine('Location')}. Check TORTUGA_URL: it should be the hub's address (https://), with no path.";
+            return "The hub answered with a redirect to {$response->location}. Check TORTUGA_URL: it should be the hub's address (https://), with no path.";
         }
 
         if ($status >= 200 && $status < 300) {

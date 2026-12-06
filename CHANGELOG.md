@@ -1,5 +1,14 @@
 # Release Notes for Parrot
 
+## Unreleased
+
+### Added
+- The server reporter, `parrot-server.phar`: reports a server that runs no Craft site (an image proxy, the hub's own server) with PHP alone, no Craft or Composer. It sends the server section of a report, signed with a server's key (`tsv_…`) from the hub, to the hub's new server endpoints, and has the commands `check-in` (every minute from a Forge scheduled job), `report`, `test` and `preview`. It's attached to every GitHub release, with its SHA-256 checksum, by a release workflow.
+- Keys can be a server's (`tsv_{id}_{secret}`), which signs as the server (`X-Tortuga-Server`). A site's `TORTUGA_KEY` must still be a site's key, and Parrot says so when it isn't.
+
+### Changed
+- Reports and check-ins are sent through a small transport layer: the plugin still uses Craft's Guzzle client (so Craft's proxy settings apply), and the server reporter uses PHP's own streams.
+
 ## 1.0.0-beta.4 - 2026-12-05
 
 ### Added

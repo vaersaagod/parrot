@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use vaersaagod\parrot\transport\CheckIn;
+use vaersaagod\parrot\transport\GuzzleTransport;
 use vaersaagod\parrot\transport\HubException;
 use vaersaagod\parrot\transport\Signer;
 
@@ -114,6 +115,6 @@ class CheckInTest extends TestCase
         $stack = HandlerStack::create(new MockHandler($responses));
         $stack->push(Middleware::history($this->requests));
 
-        return new CheckIn(new Client(['handler' => $stack]), 'https://tortuga.example.com/', new Signer('tsk_12_' . self::SECRET));
+        return new CheckIn(new GuzzleTransport(new Client(['handler' => $stack])), 'https://tortuga.example.com/', new Signer('tsk_12_' . self::SECRET));
     }
 }
