@@ -338,19 +338,33 @@ class Cli
 
     /**
      * Takes an exclusive lock for the check-in, in a file next to the config
-     * file (or in the temp folder when the configuration is in the
-     * environment).
+     * file, or in the user's home folder when the configuration is in the
+     * environment. Never in a shared folder like /tmp, where another user
+     * could create the file first and hold the lock, making every check-in
+     * skip.
      *
      * @param Config $config
-     * @return resource|true|null The locked file, true when no lock file could be opened, or null when another check-in holds the lock
+     * @return resource|true|null The locked file, true when there is no lock file to use, or null when another check-in holds the lock
      */
     private function _lock(Config $config)
     {
-        $folder = $config->getPath() !== null ? dirname($config->getPath()) : sys_get_temp_dir();
-        $handle = @fopen($folder . '/.parrot-server.lock', 'c');
+        $folder = $config->getPath() !== null ? dirname($config->getPath()) : getenv('HOME');
+        $path = is_string($folder) && $folder !== '' ? $folder . '/.parrot-server.lock' : null;
 
-        // Without a lock file, check in anyway: the hub copes with overlapping check-ins
+        // Without a lock file of our own, check in anyway: the hub copes with overlapping check-ins
+        if ($path === null || is_link($path)) {
+            return true;
+        }
+
+        $handle = @fopen($path, 'c');
+
         if ($handle === false) {
+            return true;
+        }
+
+        if (function_exists('posix_geteuid') && fileowner($path) !== posix_geteuid()) {
+            fclose($handle);
+
             return true;
         }
 
