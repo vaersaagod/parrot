@@ -1,6 +1,6 @@
 # Release Notes for Parrot
 
-## Unreleased
+## 1.0.0-beta.5 - 2026-12-06
 
 ### Added
 - The server reporter, `parrot-server.phar`: reports a server that runs no Craft site (an image proxy, the hub's own server) with PHP alone, no Craft or Composer. It sends the server section of a report, signed with a server's key (`tsv_…`) from the hub, to the hub's new server endpoints, and has the commands `check-in` (every minute from a Forge scheduled job), `report`, `test` and `preview`. It's attached to every GitHub release, with its SHA-256 checksum, by a release workflow.
