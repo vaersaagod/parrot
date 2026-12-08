@@ -277,8 +277,8 @@ class NginxCollector extends Collector
             function(array $match): string {
                 // Header names use hyphens where settings use underscores (X-Api-Key)
                 $name = str_replace('-', '_', trim($match[2], '"\''));
-                // Only variables, with no letters or digits of its own between them
-                $isComputed = preg_match('/[a-z0-9]/i', (string)preg_replace('/\$(\w+|\{\w+\})/', '', $match[4])) !== 1;
+                // Only variables, with at most a few separators between them
+                $isComputed = preg_match('/^(\$(\w+|\{\w+\})|[:\/.\-_ ])+$/', trim($match[4], '"\'')) === 1;
 
                 if (preg_match(self::SECRET_NAME_PATTERN, $name) !== 1 || $isComputed) {
                     return $match[0];

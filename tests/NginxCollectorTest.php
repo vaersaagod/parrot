@@ -171,6 +171,7 @@ class NginxCollectorTest extends TestCase
             location /a { return 403; } fastcgi_param APP_KEY base64:abc; proxy_set_header Cookie "session=abc";
             set $cache_key "$scheme$host${request_uri}";
             proxy_set_header Authorization "Bearer $token";
+            proxy_set_header X-Token "$a!@#%";
             set $api_token 'xyz';
             secure_link_md5 "$secure_link_expires$uri mysecret";
             proxy_pass https://deploy:hunter2@backend.example.no/;
@@ -186,6 +187,7 @@ class NginxCollectorTest extends TestCase
             location /a { return 403; } fastcgi_param APP_KEY (hidden); proxy_set_header Cookie (hidden);
             set $cache_key "$scheme$host${request_uri}";
             proxy_set_header Authorization (hidden);
+            proxy_set_header X-Token (hidden);
             set $api_token (hidden);
             secure_link_md5 (hidden);
             proxy_pass https://(hidden)@backend.example.no/;
