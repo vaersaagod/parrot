@@ -168,6 +168,9 @@ class NginxCollectorTest extends TestCase
             proxy_set_header Authorization $http_authorization;
             proxy_set_header Host $host;
             location / { fastcgi_param DB_PASSWORD "s3cret"; fastcgi_param APP_ENV production; }
+            location /a { return 403; } fastcgi_param APP_KEY base64:abc; proxy_set_header Cookie "session=abc";
+            set $cache_key "$scheme$host${request_uri}";
+            proxy_set_header Authorization "Bearer $token";
             set $api_token 'xyz';
             secure_link_md5 "$secure_link_expires$uri mysecret";
             proxy_pass https://deploy:hunter2@backend.example.no/;
@@ -180,6 +183,9 @@ class NginxCollectorTest extends TestCase
             proxy_set_header Authorization $http_authorization;
             proxy_set_header Host $host;
             location / { fastcgi_param DB_PASSWORD (hidden); fastcgi_param APP_ENV production; }
+            location /a { return 403; } fastcgi_param APP_KEY (hidden); proxy_set_header Cookie (hidden);
+            set $cache_key "$scheme$host${request_uri}";
+            proxy_set_header Authorization (hidden);
             set $api_token (hidden);
             secure_link_md5 (hidden);
             proxy_pass https://(hidden)@backend.example.no/;

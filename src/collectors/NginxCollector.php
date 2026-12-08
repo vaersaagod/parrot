@@ -69,9 +69,15 @@ class NginxCollector extends Collector
     public const MAX_DEPTH = 10;
 
     /**
+     * @var string Names that can hold a secret: PhpFpmCollector's, plus keys
+     * (APP_KEY, X-Api-Key) and cookies. Hyphens are matched as underscores.
+     */
+    public const SECRET_NAME_PATTERN = '/(pass|pwd|(^|[._])pw$|secret|token|licen[cs]e|api_?key|(^|_)key$|auth|dsn|credential|cookie)/i';
+
+    /**
      * @var string[] Directives whose value is hidden when the name they set
-     * matches PhpFpmCollector::SECRET_NAME_PATTERN ("proxy_set_header
-     * Authorization …", "fastcgi_param DB_PASSWORD …", "set $api_token …")
+     * matches SECRET_NAME_PATTERN ("proxy_set_header Authorization …",
+     * "fastcgi_param DB_PASSWORD …", "set $api_token …")
      */
     public const NAMED_VALUE_DIRECTIVES = ['proxy_set_header', 'fastcgi_param', 'uwsgi_param', 'scgi_param', 'grpc_set_header', 'add_header', 'set'];
 
@@ -249,8 +255,9 @@ class NginxCollector extends Collector
      * Replaces values that can hold a secret with HIDDEN:
      *
      * - headers, FastCGI parameters and variables whose name looks like a
-     *   secret (see NAMED_VALUE_DIRECTIVES), unless the value is just another
-     *   variable, like `proxy_set_header Authorization $http_authorization`;
+     *   secret (see NAMED_VALUE_DIRECTIVES), unless the value is made only of
+     *   other variables, like `proxy_set_header Authorization
+     *   $http_authorization` or `set $cache_key "$scheme$host$request_uri"`;
      * - the secure_link secrets;
      * - user names and passwords in URLs (`https://user:pass@…`).
      *
@@ -266,13 +273,14 @@ class NginxCollector extends Collector
 
         // A lookbehind, so the next directive on the same line still matches
         $contents = (string)preg_replace_callback(
-            '/(?<=^|[;{])(\s*(?:' . implode('|', self::NAMED_VALUE_DIRECTIVES) . ')\s+)("[^"]*"|\'[^\']*\'|[^\s;]+)(\s+)' . $value . '(\s*;)/m',
+            '/(?<=^|[;{}])(\s*(?:' . implode('|', self::NAMED_VALUE_DIRECTIVES) . ')\s+)("[^"]*"|\'[^\']*\'|[^\s;]+)(\s+)' . $value . '(\s*;)/m',
             function(array $match): string {
                 // Header names use hyphens where settings use underscores (X-Api-Key)
                 $name = str_replace('-', '_', trim($match[2], '"\''));
-                $isVariable = preg_match('/^["\']?\$\w+["\']?$/', $match[4]) === 1;
+                // Only variables, with no letters or digits of its own between them
+                $isComputed = preg_match('/[a-z0-9]/i', (string)preg_replace('/\$(\w+|\{\w+\})/', '', $match[4])) !== 1;
 
-                if (preg_match(PhpFpmCollector::SECRET_NAME_PATTERN, $name) !== 1 || $isVariable) {
+                if (preg_match(self::SECRET_NAME_PATTERN, $name) !== 1 || $isComputed) {
                     return $match[0];
                 }
 
@@ -282,7 +290,7 @@ class NginxCollector extends Collector
         );
 
         $contents = (string)preg_replace(
-            '/(?<=^|[;{])(\s*(?:' . implode('|', self::SECRET_DIRECTIVES) . ')\s+)' . $value . '(\s*;)/m',
+            '/(?<=^|[;{}])(\s*(?:' . implode('|', self::SECRET_DIRECTIVES) . ')\s+)' . $value . '(\s*;)/m',
             '$1' . self::HIDDEN . '$3',
             $contents,
         );
