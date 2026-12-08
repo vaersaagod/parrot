@@ -23,6 +23,12 @@ Where each file comes from:
   to. DDEV changes a few settings (memory_limit, sendmail_path); a capture
   from a Forge server would be better.
 
+- `nginx/forge-new` and `nginx/forge-old`: hand-written in the layouts of
+  two of our Forge servers, one set up before Forge moved each site's config
+  to `forge-conf/{id}/site.conf` and one after, with the server's and sites'
+  names replaced by `example.no`, and ids by made-up ones. `nginx.conf`,
+  `mime.types` and `fastcgi_params` are shortened.
+
 To add a release, run the capture script on a server with it and copy
 `os-release.txt`, `apt-upgradable.txt` and `dpkg-status.txt` (gzipped) from
 the archive, after checking that they contain no hostnames or domains.

@@ -18,8 +18,8 @@ use vaersaagod\parrot\compat\Compat;
  * Craft's cached update info, a few settings worth checking, pending
  * migrations and project config changes, the queue, the administrators'
  * user IDs and which of them have no two-step verification, how many
- * deprecation warnings Craft has logged, which PHP-FPM serves the site (from
- * its nginx config), Craft's own licence as Craft last heard it, the project's
+ * deprecation warnings Craft has logged, which nginx config file serves the
+ * site and which PHP-FPM that passes it to, Craft's own licence as Craft last heard it, the project's
  * git repository, branch and commit and, for deploy reports, the deploy.
  *
  * Everything only reads. Several of Craft's own methods for these write
@@ -48,6 +48,11 @@ class SiteCollector extends Collector
      * @var bool
      */
     private bool $_withDeploy;
+
+    /**
+     * @var array<string, string>|null The nginx config files, read once (see _nginxConfigs())
+     */
+    private ?array $_nginxConfigs = null;
 
     // Public Methods
     // =========================================================================
@@ -97,6 +102,7 @@ class SiteCollector extends Collector
         $this->addIfCollected($data, 'two_factor', 'site.two-factor', fn() => $this->_twoFactor());
         $this->addIfCollected($data, 'deprecations', 'site.deprecations', fn() => $this->_deprecations());
         $this->addIfCollected($data, 'fpm', 'site.fpm', fn() => $this->_fpm());
+        $this->addIfCollected($data, 'nginx_config', 'site.nginx-config', fn() => self::findNginxConfig($this->_nginxConfigs(), (string)Craft::getAlias('@root')));
         $this->addIfCollected($data, 'license', 'site.license', fn() => $this->_license());
         $this->addIfCollected($data, 'git', 'site.git', fn() => $this->_git());
 
@@ -287,12 +293,36 @@ class SiteCollector extends Collector
     }
 
     /**
-     * The PHP-FPM socket that nginx passes this site's requests to, found in
-     * the nginx config whose `root` is inside the project, and the PHP
-     * version in its name: Forge's sockets are named
-     * /var/run/php/php8.3-fpm.sock. Null when no config matches.
+     * The nginx config file that serves the site: the first, in the order
+     * nginx loads them, that opens a server block and whose `root`, with the
+     * file's includes filled in, is the project or a folder in it. That's
+     * the site's file in sites-enabled on Forge. Null when none does.
      *
-     * @param array<string, string> $configs nginx config contents by file
+     * @param array<string, string> $configs nginx config contents by file, in load order (see NginxCollector::files())
+     * @param string $projectPath The project's root (@root)
+     * @return string|null
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function findNginxConfig(array $configs, string $projectPath): ?string
+    {
+        foreach (self::_configsServing($configs, $projectPath) as $path => $config) {
+            return $path;
+        }
+
+        return null;
+    }
+
+    /**
+     * The PHP-FPM socket that nginx passes this site's requests to, and the
+     * PHP version in its name: Forge's sockets are named
+     * /var/run/php/php8.3-fpm.sock. Found in the nginx config file that
+     * serves the site (see findNginxConfig()), with its includes filled in:
+     * on Forge's newer layout, fastcgi_pass is in the forge-conf/{id}/site.conf
+     * it includes. Null when no config matches.
+     *
+     * @param array<string, string> $configs nginx config contents by file, in load order (see NginxCollector::files())
      * @param string $projectPath The project's root (@root)
      * @return array{socket: string, version: string|null}|null
      *
@@ -301,21 +331,8 @@ class SiteCollector extends Collector
      */
     public static function findFpm(array $configs, string $projectPath): ?array
     {
-        $project = rtrim(realpath($projectPath) ?: $projectPath, '/');
-
-        foreach ($configs as $config) {
-            $config = (string)preg_replace('/#.*$/m', '', $config);
-            preg_match_all('/^\s*root\s+["\']?([^"\';\s]+)["\']?\s*;/m', $config, $roots);
-
-            $servesProject = false;
-
-            foreach ($roots[1] as $root) {
-                // Resolves a symlinked release folder ("current") to the release
-                $root = rtrim(realpath($root) ?: $root, '/');
-                $servesProject = $servesProject || $root === $project || str_starts_with($root, $project . '/');
-            }
-
-            if ($servesProject && preg_match('/^\s*fastcgi_pass\s+unix:([^;\s]+)\s*;/m', $config, $socket) === 1) {
+        foreach (self::_configsServing($configs, $projectPath) as $config) {
+            if (preg_match('/^\s*fastcgi_pass\s+unix:([^;\s]+)\s*;/m', $config, $socket) === 1) {
                 return [
                     'socket' => $socket[1],
                     'version' => preg_match('/php(\d+\.\d+)-fpm/', basename($socket[1]), $version) === 1 ? $version[1] : null,
@@ -508,24 +525,58 @@ class SiteCollector extends Collector
     }
 
     /**
-     * Which PHP-FPM serves the site (see findFpm()), from the sites nginx
-     * has enabled. Forge's configs there are readable by the site's user.
+     * Which PHP-FPM serves the site (see findFpm()).
      *
      * @return array{socket: string, version: string|null}|null
      */
     private function _fpm(): ?array
     {
-        $configs = [];
+        return self::findFpm($this->_nginxConfigs(), (string)Craft::getAlias('@root'));
+    }
 
-        foreach (glob('/etc/nginx/sites-enabled/*') ?: [] as $file) {
-            $contents = @file_get_contents($file);
+    /**
+     * The nginx config files nginx loads (see NginxCollector::files()).
+     * Forge's configs are readable by the site's user.
+     *
+     * @return array<string, string>
+     */
+    private function _nginxConfigs(): array
+    {
+        return $this->_nginxConfigs ??= (new NginxCollector())->files();
+    }
 
-            if ($contents !== false) {
-                $configs[$file] = $contents;
+    /**
+     * The config files that open a server block serving the project (see
+     * findNginxConfig()), each with its includes filled in and its comments
+     * removed, in load order.
+     *
+     * @param array<string, string> $configs
+     * @param string $projectPath
+     * @return iterable<string, string>
+     */
+    private static function _configsServing(array $configs, string $projectPath): iterable
+    {
+        $project = rtrim(realpath($projectPath) ?: $projectPath, '/');
+
+        foreach (array_keys($configs) as $path) {
+            if (preg_match('/(^|[;{}])\s*server\s*\{/m', NginxCollector::withoutComments($configs[$path])) !== 1) {
+                continue;
+            }
+
+            $config = NginxCollector::withoutComments(NginxCollector::expand($configs, $path));
+            preg_match_all('/^\s*root\s+["\']?([^"\';\s]+)["\']?\s*;/m', $config, $roots);
+
+            foreach ($roots[1] as $root) {
+                // Resolves a symlinked release folder ("current") to the release
+                $root = rtrim(realpath($root) ?: $root, '/');
+
+                if ($root === $project || str_starts_with($root, $project . '/')) {
+                    yield $path => $config;
+
+                    break;
+                }
             }
         }
-
-        return self::findFpm($configs, (string)Craft::getAlias('@root'));
     }
 
     /**

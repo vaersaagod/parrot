@@ -190,8 +190,9 @@ class ServerCollectorTest extends TestCase
         $this->assertGreaterThanOrEqual($server['disks'][0]['free_bytes'], $server['disks'][0]['total_bytes']);
         $this->assertSame(0, $server['disks'][0]['free_bytes'] % ServerCollector::DISK_FREE_ROUNDING_BYTES);
 
-        // No PHP-FPM in the fake root; PhpFpmCollectorTest covers the rest
+        // No PHP-FPM or nginx in the fake root; PhpFpmCollectorTest and NginxCollectorTest cover the rest
         $this->assertSame([], $server['php_fpm']['versions']);
+        $this->assertSame([], $server['nginx']['files']);
     }
 
     public function testHasNoAptListsUpdateTimeWithoutTheStamp(): void

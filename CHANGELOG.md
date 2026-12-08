@@ -1,5 +1,14 @@
 # Release Notes for Parrot
 
+## Unreleased
+
+### Added
+- The server section includes `nginx`: nginx's configuration as nginx reads it, `/etc/nginx/nginx.conf` and every file it includes, in order. It works with Forge's newer `forge-conf/{id}/site.conf` layout and its older one alike. Nothing in `/etc/nginx/ssl` is read, and values that can hold a secret (headers and FastCGI parameters with names like `Authorization`, the `secure_link` secrets, passwords in URLs) are sent as `(hidden)`. Like the package lists, the files are only sent when the hub asks for them.
+- The site section includes `nginx_config`: the path of the nginx config file that serves the site.
+
+### Fixed
+- Which PHP-FPM serves a site is found on Forge's newer nginx layout too, where `fastcgi_pass` is in the `site.conf` the site's config includes.
+
 ## 1.0.0-beta.5 - 2026-12-06
 
 ### Added

@@ -29,6 +29,7 @@ $files = array_merge(
     [
         'bin/parrot-server.php',
         'src/collectors/Collector.php',
+        'src/collectors/NginxCollector.php',
         'src/collectors/PhpFpmCollector.php',
         'src/collectors/ServerCollector.php',
         'src/transport/CheckIn.php',

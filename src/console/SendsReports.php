@@ -9,6 +9,7 @@ use JsonException;
 
 use vaersaagod\parrot\Parrot;
 use vaersaagod\parrot\transport\HubException;
+use vaersaagod\parrot\transport\Sender;
 
 use yii\base\InvalidConfigException;
 use yii\console\ExitCode;
@@ -44,11 +45,7 @@ trait SendsReports
             return $this->reportFailed($e->getMessage(), ExitCode::UNAVAILABLE);
         }
 
-        $lists = match (count($result['lists'])) {
-            0 => '',
-            1 => " with the {$result['lists'][0]} package list, which the hub asked for",
-            default => ' with the ' . implode(' and ', $result['lists']) . ' package lists, which the hub asked for',
-        };
+        $lists = $result['lists'] !== [] ? ' with ' . Sender::describeLists($result['lists']) . ', which the hub asked for' : '';
 
         $this->stdout("Report sent{$lists}. The hub's id for it is {$result['report_id']}." . PHP_EOL, Console::FG_GREEN);
 

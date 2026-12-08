@@ -1,0 +1,22 @@
+# FORGE CONFIG (DO NOT REMOVE!)
+include forge-conf/1234567/before/*;
+include forge-conf/1234567/www.example.no/before/*;
+
+server {
+    http2 on;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name www.example.no;
+    server_tokens off;
+    root /home/forge/www.example.no/web;
+
+    # FORGE SSL (DO NOT REMOVE!)
+    ssl_certificate /etc/nginx/ssl/domains/1234/5678/server.crt;
+    ssl_certificate_key /etc/nginx/ssl/domains/1234/5678/server.key;
+
+    include forge-conf/1234567/site.conf;
+}
+
+# FORGE CONFIG (DO NOT REMOVE!)
+include forge-conf/1234567/after/*;
+include forge-conf/1234567/www.example.no/after/*;

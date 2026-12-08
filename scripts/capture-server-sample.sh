@@ -46,6 +46,7 @@ run craft-installs.txt bash -c 'ls -d /home/*/*/craft /home/*/*/current/craft 2>
 run php-binaries.txt bash -c 'for php in /usr/bin/php[0-9]*; do echo "$php $($php -r "echo PHP_VERSION;" 2>/dev/null)"; done'
 run php-cli-default.txt php -r 'echo PHP_VERSION, " ", PHP_BINARY, " proc_open: ", function_exists("proc_open") ? "yes" : "no", PHP_EOL;'
 run nginx-version.txt nginx -v
+run nginx-config.txt bash -c 'find /etc/nginx -path /etc/nginx/ssl -prune -o -type f -print -o -type l -print | sort | while read -r f; do echo "== $f"; cat "$f"; done 2>/dev/null'
 run mysql-version.txt mysql --version
 run machine-id-readable.txt bash -c 'test -r /etc/machine-id && echo yes || echo no'
 

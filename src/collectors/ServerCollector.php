@@ -12,8 +12,8 @@ use RuntimeException;
  * The server section: public IPv4 addresses, OS, kernel, uptime, reboot-required, installed Debian
  * packages, pending upgrades, packages no repository provides, apt sources
  * and when apt last refreshed its package lists, apt's recent history, free
- * disk space, the PHP-FPM configuration (PhpFpmCollector) and other Craft
- * installs. Everything is read as an unprivileged user (the site's own, or
+ * disk space, the PHP-FPM configuration (PhpFpmCollector), the nginx
+ * configuration (NginxCollector) and other Craft installs. Everything is read as an unprivileged user (the site's own, or
  * the one the server reporter runs as); nothing needs root.
  *
  * Plain PHP with no Craft dependencies, so the server reporter can use it.
@@ -149,6 +149,7 @@ class ServerCollector extends Collector
         $this->addIfCollected($data, 'apt_history', 'server.apt-history', fn() => $this->_aptHistory());
         $this->addIfCollected($data, 'disks', 'server.disks', fn() => $this->_disks());
         $this->addIfCollected($data, 'php_fpm', 'server.php-fpm', fn() => $this->_phpFpm());
+        $this->addIfCollected($data, 'nginx', 'server.nginx', fn() => $this->_nginx());
         $this->addIfCollected($data, 'craft_installs', 'server.craft-installs', fn() => $this->_craftInstalls());
 
         return $data;
@@ -830,6 +831,24 @@ class ServerCollector extends Collector
     private function _phpFpm(): array
     {
         $collector = new PhpFpmCollector($this->_root);
+        $section = $collector->collect();
+
+        foreach ($collector->getErrors() as $error) {
+            $this->addError($error['collector'], $error['message']);
+        }
+
+        return $section;
+    }
+
+    /**
+     * The nginx configuration (see NginxCollector), whose errors become this
+     * collector's.
+     *
+     * @return array{hash: string, files: array<int, array{path: string, contents: string}>}
+     */
+    private function _nginx(): array
+    {
+        $collector = new NginxCollector($this->_root);
         $section = $collector->collect();
 
         foreach ($collector->getErrors() as $error) {

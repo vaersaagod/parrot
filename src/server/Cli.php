@@ -4,6 +4,7 @@ namespace vaersaagod\parrot\server;
 
 use JsonException;
 use vaersaagod\parrot\transport\HubException;
+use vaersaagod\parrot\transport\Sender;
 
 /**
  * The server reporter's commands, as `php parrot-server.phar <command>`:
@@ -306,7 +307,7 @@ class Cli
             return self::EXIT_UNAVAILABLE;
         }
 
-        $lists = $result['lists'] !== [] ? ' with ' . implode(' and ', $result['lists']) . ', which the hub asked for' : '';
+        $lists = $result['lists'] !== [] ? ' with ' . Sender::describeLists($result['lists']) . ', which the hub asked for' : '';
 
         return $this->_say("Report sent{$lists}. The hub's id for it is {$result['report_id']}.");
     }
@@ -413,7 +414,7 @@ class Cli
                          --jitter=N   wait up to N seconds first (at most 3600)
               test       Check the configuration by sending a report.
               preview    Print the report without sending it.
-                         --without-lists   leave out the package list and PHP-FPM settings
+                         --without-lists   leave out the package list, PHP-FPM settings and nginx configuration
               version    Print the version.
 
             check-in, report and test read TORTUGA_URL and TORTUGA_KEY from parrot.env next

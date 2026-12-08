@@ -48,6 +48,7 @@ class SenderTest extends TestCase
         $this->assertSame(['lock_hash' => 'lock-hash'], $body['data']['composer']);
         $this->assertSame(['hash' => 'dpkg-hash'], $body['data']['server']['dpkg']);
         $this->assertSame(['hash' => 'php-fpm-hash'], $body['data']['server']['php_fpm']);
+        $this->assertSame(['hash' => 'nginx-hash'], $body['data']['server']['nginx']);
         $this->assertStringContainsString('"/home/forge/blåbær.no"', (string)$request->getBody(), 'unescaped, as signed');
     }
 
@@ -62,6 +63,26 @@ class SenderTest extends TestCase
         $second = $this->requests[1]['request'];
         $this->assertSame($this->report()['data']['server']['php_fpm'], $this->body($second)['data']['server']['php_fpm']);
         $this->assertSame(['hash' => 'dpkg-hash'], $this->body($second)['data']['server']['dpkg']);
+    }
+
+    public function testSendsTheNginxConfigurationWhenAskedFor(): void
+    {
+        $result = $this->sender(
+            new Response(200, [], '{"need":["nginx"]}'),
+            new Response(202, [], '{"report_id":10}'),
+        )->send($this->report());
+
+        $this->assertSame(['report_id' => 10, 'lists' => ['nginx']], $result);
+        $second = $this->requests[1]['request'];
+        $this->assertSame($this->report()['data']['server']['nginx'], $this->body($second)['data']['server']['nginx']);
+        $this->assertSame(['hash' => 'php-fpm-hash'], $this->body($second)['data']['server']['php_fpm']);
+    }
+
+    public function testNamesTheListsForTheConsole(): void
+    {
+        $this->assertSame('the nginx configuration', Sender::describeLists(['nginx']));
+        $this->assertSame('the Debian package list and the PHP-FPM settings', Sender::describeLists(['dpkg', 'php_fpm']));
+        $this->assertSame('the Composer package list, the Debian package list and the nginx configuration', Sender::describeLists(['composer', 'dpkg', 'nginx']));
     }
 
     public function testSendsTheListsTheHubAsksFor(): void
@@ -217,6 +238,10 @@ class SenderTest extends TestCase
                     'php_fpm' => [
                         'hash' => 'php-fpm-hash',
                         'versions' => [['version' => '8.3', 'ini' => ['memory_limit' => '512M'], 'extensions' => [], 'global' => [], 'pools' => []]],
+                    ],
+                    'nginx' => [
+                        'hash' => 'nginx-hash',
+                        'files' => [['path' => '/etc/nginx/nginx.conf', 'contents' => "user forge;\n"]],
                     ],
                 ],
                 'errors' => [],

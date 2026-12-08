@@ -91,8 +91,8 @@ class ServerReporter
 
     /**
      * Builds the report: the server section and the parts that could not be
-     * collected. Without `$withLists`, the package list and the PHP-FPM
-     * configuration are left out and only their hashes are sent.
+     * collected. Without `$withLists`, the package list and the PHP-FPM and
+     * nginx configurations are left out and only their hashes are sent.
      *
      * @param string $trigger
      * @param bool $withLists

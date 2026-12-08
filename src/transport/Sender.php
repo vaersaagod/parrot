@@ -8,8 +8,8 @@ use JsonException;
  * Sends a report to the hub: a site's to POST /api/v1/reports, a server's
  * from the server reporter to POST /api/v1/server-reports.
  *
- * The lists (composer.packages, server.dpkg.packages and
- * server.php_fpm.versions) are large and rarely change, so the report first
+ * The lists (composer.packages, server.dpkg.packages, server.php_fpm.versions
+ * and server.nginx.files) are large and rarely change, so the report first
  * goes without them; their hashes are always included. When the hub doesn't
  * know a hash it answers 200 {"need": ["composer", "dpkg"]}, and the report
  * is sent again with those lists. A report that was stored is answered 202 {"report_id": 123}.
@@ -27,7 +27,17 @@ class Sender
     /**
      * @var string[] The lists the hub can ask for
      */
-    public const LISTS = ['composer', 'dpkg', 'php_fpm'];
+    public const LISTS = ['composer', 'dpkg', 'php_fpm', 'nginx'];
+
+    /**
+     * @var array<string, string> How the console names each list
+     */
+    public const LIST_NAMES = [
+        'composer' => 'the Composer package list',
+        'dpkg' => 'the Debian package list',
+        'php_fpm' => 'the PHP-FPM settings',
+        'nginx' => 'the nginx configuration',
+    ];
 
     // Private Properties
     // =========================================================================
@@ -99,6 +109,24 @@ class Sender
     }
 
     /**
+     * The lists, named for the console: "the Debian package list and the
+     * nginx configuration".
+     *
+     * @param string[] $lists Names from LISTS
+     * @return string
+     *
+     * @author Værsågod
+     * @since 1.0.0
+     */
+    public static function describeLists(array $lists): string
+    {
+        $names = array_map(fn(string $list) => self::LIST_NAMES[$list] ?? $list, array_values($lists));
+        $last = array_pop($names);
+
+        return $names === [] ? (string)$last : implode(', ', $names) . " and $last";
+    }
+
+    /**
      * The report without the given package lists. Their hashes stay.
      *
      * @param array<string, mixed> $report
@@ -120,6 +148,10 @@ class Sender
 
         if (in_array('php_fpm', $lists, true)) {
             unset($report['data']['server']['php_fpm']['versions']);
+        }
+
+        if (in_array('nginx', $lists, true)) {
+            unset($report['data']['server']['nginx']['files']);
         }
 
         return $report;
