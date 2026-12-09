@@ -1,6 +1,6 @@
 # Release Notes for Parrot
 
-## Unreleased
+## 1.0.0 - 2026-12-09
 
 ### Added
 - The server section includes `nginx`: nginx's configuration as nginx reads it, `/etc/nginx/nginx.conf` and every file it includes, in order. It works with Forge's newer `forge-conf/{id}/site.conf` layout and its older one alike. Nothing in `/etc/nginx/ssl` is read, and values that can hold a secret (headers and FastCGI parameters with names like `Authorization`, the `secure_link` secrets, passwords in URLs) are sent as `(hidden)`. Like the package lists, the files are only sent when the hub asks for them.

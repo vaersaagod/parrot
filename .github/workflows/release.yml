@@ -1,4 +1,4 @@
-# Builds the server reporter for every release: pushing a tag like 1.0.0-beta.5
+# Builds the server reporter for every release: pushing a tag like 1.0.0
 # runs the tests, builds parrot-server.phar from the tagged code and publishes
 # a GitHub release with the phar, its SHA-256 checksum and the version's
 # section of CHANGELOG.md. The release is marked latest (never pre-release),

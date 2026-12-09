@@ -13,7 +13,7 @@ Craft 3 also runs on PHP 7, which Parrot doesn't. On a Craft 3 site still on PHP
 ## Installation
 
 ```bash
-composer require vaersaagod/parrot:^1.0@beta
+composer require vaersaagod/parrot:^1.0
 ./craft plugin/install parrot
 ```
 
@@ -24,7 +24,7 @@ Parrot was called Tortuga Client (`vaersaagod/tortuga-client`) in its first rele
 ```bash
 ./craft plugin/uninstall tortuga-client
 composer remove vaersaagod/tortuga-client
-composer require vaersaagod/parrot:^1.0@beta
+composer require vaersaagod/parrot:^1.0
 ./craft plugin/install parrot
 ```
 
