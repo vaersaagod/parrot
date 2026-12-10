@@ -1,6 +1,6 @@
 # Release Notes for Parrot
 
-## Unreleased
+## 1.0.1 - 2026-12-10
 
 ### Added
 - The site's `config` includes `graphql`: whether the GraphQL API is enabled (`enableGql`, and on Craft 3 the Pro edition), whether the public schema lets anyone query something without a token (the public token is enabled and unexpired, and the public schema has a scope), and how many GraphQL tokens are valid. The public token is read from project config, since Craft's own lookup creates the public schema when it's missing.
