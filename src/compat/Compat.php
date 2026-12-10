@@ -6,9 +6,12 @@ use Craft;
 use craft\db\Connection;
 use craft\elements\User;
 use craft\helpers\App;
+use craft\mcp\Settings as McpSettings;
+use craft\models\GqlToken;
 use craft\models\Update;
 use craft\models\Updates;
 use craft\queue\Queue;
+use craft\services\Mcp;
 
 /**
  * The calls that differ between Craft versions, in one place. Supports
@@ -251,6 +254,76 @@ class Compat
         sort($ids);
 
         return $ids;
+    }
+
+    /**
+     * Whether the GraphQL API answers, whether its public schema lets anyone
+     * query something without a token, and how many tokens are valid. The
+     * public token is read from project config, since Gql::getPublicToken()
+     * creates the public schema when it's missing and admin changes are
+     * allowed.
+     *
+     * @return array{enabled: bool, public_schema: bool, tokens: int}
+     *
+     * @author Værsågod
+     * @since 1.0.1
+     */
+    public static function graphql(): array
+    {
+        $enabled = self::bool(Craft::$app->getConfig()->getGeneral()->enableGql);
+
+        // Craft 3 only has the GraphQL API on Pro; Craft 4 has it on every edition
+        if (version_compare(Craft::$app->getVersion(), '4.0.0', '<') && self::editionHandle() !== 'pro') {
+            $enabled = false;
+        }
+
+        $projectConfig = Craft::$app->getProjectConfig();
+        $publicToken = $projectConfig->get('graphql.publicToken');
+        $expiresAt = is_array($publicToken) ? (int)($publicToken['expiryDate'] ?? 0) : 0;
+        $publicScope = false;
+
+        // A public schema that gives no access exposes nothing
+        foreach ((array)($projectConfig->get('graphql.schemas') ?? []) as $schema) {
+            if (is_array($schema) && !empty($schema['isPublic']) && !empty($schema['scope'])) {
+                $publicScope = true;
+            }
+        }
+
+        // getTokens() leaves out the public token; getIsValid() checks the token is enabled, unexpired and has a schema
+        $tokens = array_filter(Craft::$app->getGql()->getTokens(), fn(GqlToken $token): bool => $token->getIsValid());
+
+        return [
+            'enabled' => $enabled,
+            'public_schema' => is_array($publicToken) && !empty($publicToken['enabled']) && ($expiresAt === 0 || $expiresAt > time()) && $publicScope,
+            'tokens' => count($tokens),
+        ];
+    }
+
+    /**
+     * Whether Craft's own MCP servers are on: the authenticated one, which
+     * MCP clients sign in to, and the public one, which anyone can use. Null
+     * before Craft 5.12, which has neither.
+     *
+     * @return array{authenticated: bool, public: bool}|null
+     *
+     * @author Værsågod
+     * @since 1.0.1
+     */
+    public static function mcp(): ?array
+    {
+        // Craft 5.12 brought MCP
+        if (!class_exists(McpSettings::class)) {
+            return null;
+        }
+
+        /** @var Mcp $mcp */
+        $mcp = Craft::$app->get('mcp');
+        $settings = $mcp->getSettings();
+
+        return [
+            'authenticated' => $settings->enabled,
+            'public' => $settings->publicEnabled,
+        ];
     }
 
     // Private Methods

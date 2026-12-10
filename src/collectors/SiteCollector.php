@@ -486,7 +486,7 @@ class SiteCollector extends Collector
      * Settings that are worth knowing per environment. Only whether they are
      * set, never their values (the security key, the test email address).
      *
-     * @return array{security_key_set: bool, allow_admin_changes: bool, test_to_email: bool, is_live: bool, registration_opens_cp: bool, disallow_robots: bool}
+     * @return array{security_key_set: bool, allow_admin_changes: bool, test_to_email: bool, is_live: bool, registration_opens_cp: bool, disallow_robots: bool, graphql: array{enabled: bool, public_schema: bool, tokens: int}, mcp: array{authenticated: bool, public: bool}|null}
      */
     private function _config(): array
     {
@@ -500,6 +500,8 @@ class SiteCollector extends Collector
             'registration_opens_cp' => Compat::registrationOpensControlPanel(),
             // On front-end pages, Craft sends "X-Robots-Tag: none" exactly when this is on
             'disallow_robots' => Compat::bool($general->disallowRobots),
+            'graphql' => Compat::graphql(),
+            'mcp' => Compat::mcp(),
         ];
     }
 
