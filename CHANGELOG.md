@@ -1,5 +1,10 @@
 # Release Notes for Parrot
 
+## Unreleased
+
+### Fixed
+- The server section's `craft_installs` has symlinks resolved, as in the path Craft reports for its own root, so a site whose folder is reached through a link (like `/home/webdev/example.dk` linking to `/var/www/example.dk`, or `current` linking to a release) no longer shows up as not onboarded in the hub.
+
 ## 1.0.1 - 2026-12-10
 
 ### Added

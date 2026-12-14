@@ -195,6 +195,32 @@ class ServerCollectorTest extends TestCase
         $this->assertSame([], $server['nginx']['files']);
     }
 
+    public function testResolvesSymlinksInCraftInstalls(): void
+    {
+        // A site folder in the user's home that links to the real one, as Craft reports its @root
+        $this->put('/var/www/example.dk/craft', '');
+        mkdir($this->root . '/home/webdev', 0777, true);
+        symlink($this->root . '/var/www/example.dk', $this->root . '/home/webdev/example.dk');
+        // "current" linking to the latest release
+        $this->put('/home/forge/other.no/releases/20261214/craft', '');
+        symlink($this->root . '/home/forge/other.no/releases/20261214', $this->root . '/home/forge/other.no/current');
+        // Found twice, through the folder and a link to it, and reported once
+        $this->put('/home/forge/plain.no/craft', '');
+        symlink($this->root . '/home/forge/plain.no', $this->root . '/home/forge/plain-link.no');
+
+        $server = (new ServerCollector(
+            root: $this->root,
+            aptLister: fn() => '',
+            craftInstallPatterns: ['/home/*/*/craft', '/home/*/*/current/craft'],
+        ))->collect();
+
+        $this->assertSame([
+            '/home/forge/other.no/releases/20261214',
+            '/home/forge/plain.no',
+            '/var/www/example.dk',
+        ], $server['craft_installs']);
+    }
+
     public function testHasNoAptListsUpdateTimeWithoutTheStamp(): void
     {
         $server = (new ServerCollector(root: $this->root, aptLister: fn() => ''))->collect();

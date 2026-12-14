@@ -859,17 +859,20 @@ class ServerCollector extends Collector
     }
 
     /**
-     * Craft installs on this server, found through the configured patterns.
+     * Craft installs on this server, found through the configured patterns,
+     * with symlinks resolved (see _realInstallPath()).
      *
      * @return string[]
      */
     private function _craftInstalls(): array
     {
+        // Resolved too, for a root that is itself behind a symlink (/tmp on macOS, in tests)
+        $root = $this->_root === '' ? '' : rtrim((string)realpath($this->_root), '/');
         $installs = [];
 
         foreach ($this->_craftInstallPatterns as $pattern) {
             foreach (glob($this->_root . $pattern) ?: [] as $craft) {
-                $installs[] = substr(dirname($craft), strlen($this->_root));
+                $installs[] = $this->_realInstallPath(dirname($craft), $root);
             }
         }
 
@@ -877,6 +880,29 @@ class ServerCollector extends Collector
         sort($installs);
 
         return $installs;
+    }
+
+    /**
+     * An install's folder with symlinks resolved, the way PHP resolves the
+     * path Craft takes its @root from, so the hub can match it with the site
+     * that reports from it: a folder that links to the real one
+     * (/home/webdev/example.dk to /var/www/example.dk), or a "current" link
+     * to the latest release. The folder as found when it can't be resolved,
+     * or resolves to somewhere outside the root.
+     *
+     * @param string $folder
+     * @param string $root The root, resolved
+     * @return string
+     */
+    private function _realInstallPath(string $folder, string $root): string
+    {
+        $real = realpath($folder);
+
+        if ($real !== false && ($root === '' || str_starts_with($real, $root . '/'))) {
+            return substr($real, strlen($root));
+        }
+
+        return substr($folder, strlen($this->_root));
     }
 
     /**
