@@ -49,6 +49,8 @@ class SenderTest extends TestCase
         $this->assertSame(['hash' => 'dpkg-hash'], $body['data']['server']['dpkg']);
         $this->assertSame(['hash' => 'php-fpm-hash'], $body['data']['server']['php_fpm']);
         $this->assertSame(['hash' => 'nginx-hash'], $body['data']['server']['nginx']);
+        $this->assertSame(['hash' => 'crontab-hash'], $body['data']['server']['crontab']);
+        $this->assertSame(['hash' => 'supervisor-hash'], $body['data']['server']['supervisor']);
         $this->assertStringContainsString('"/home/forge/blåbær.no"', (string)$request->getBody(), 'unescaped, as signed');
     }
 
@@ -78,11 +80,26 @@ class SenderTest extends TestCase
         $this->assertSame(['hash' => 'php-fpm-hash'], $this->body($second)['data']['server']['php_fpm']);
     }
 
+    public function testSendsTheCrontabAndSupervisorProgramsWhenAskedFor(): void
+    {
+        $result = $this->sender(
+            new Response(200, [], '{"need":["crontab","supervisor"]}'),
+            new Response(202, [], '{"report_id":11}'),
+        )->send($this->report());
+
+        $this->assertSame(['report_id' => 11, 'lists' => ['crontab', 'supervisor']], $result);
+        $second = $this->body($this->requests[1]['request']);
+        $this->assertSame($this->report()['data']['server']['crontab'], $second['data']['server']['crontab']);
+        $this->assertSame($this->report()['data']['server']['supervisor'], $second['data']['server']['supervisor']);
+        $this->assertSame(['hash' => 'nginx-hash'], $second['data']['server']['nginx']);
+    }
+
     public function testNamesTheListsForTheConsole(): void
     {
         $this->assertSame('the nginx configuration', Sender::describeLists(['nginx']));
         $this->assertSame('the Debian package list and the PHP-FPM settings', Sender::describeLists(['dpkg', 'php_fpm']));
         $this->assertSame('the Composer package list, the Debian package list and the nginx configuration', Sender::describeLists(['composer', 'dpkg', 'nginx']));
+        $this->assertSame('the scheduled jobs (/etc/crontab) and the Supervisor daemons', Sender::describeLists(['crontab', 'supervisor']));
     }
 
     public function testSendsTheListsTheHubAsksFor(): void
@@ -242,6 +259,14 @@ class SenderTest extends TestCase
                     'nginx' => [
                         'hash' => 'nginx-hash',
                         'files' => [['path' => '/etc/nginx/nginx.conf', 'contents' => "user forge;\n"]],
+                    ],
+                    'crontab' => [
+                        'hash' => 'crontab-hash',
+                        'files' => [['path' => '/etc/crontab', 'contents' => "* * * * * forge php craft queue/run\n"]],
+                    ],
+                    'supervisor' => [
+                        'hash' => 'supervisor-hash',
+                        'files' => [['path' => '/etc/supervisor/conf.d/daemon-1.conf', 'contents' => "[program:daemon-1]\n"]],
                     ],
                 ],
                 'errors' => [],

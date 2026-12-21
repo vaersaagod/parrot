@@ -1,5 +1,12 @@
 # Release Notes for Parrot
 
+## 1.1.0 - Unreleased
+
+### Added
+- The server section includes `crontab`: the system crontab, `/etc/crontab`, where Forge writes a server's scheduled jobs. The files in `/etc/cron.d` are Forge's and the system's own, and aren't read.
+- The server section includes `supervisor`: the Supervisor programs Forge's daemons run as, the `*.conf` files in `/etc/supervisor/conf.d`, in the order Supervisor loads them. Whether they are running needs root, so it isn't collected.
+- Both are sent like the nginx configuration, `{hash, files: [{path, contents}]}`, with the files only when the hub asks for them. Values that can hold a secret are sent as `(hidden)`: `NAME=value` and ini settings whose name looks like a secret (`API_TOKEN=…`, `password = …`), options like `--password=…` and `--api-key …`, headers like `-H "Authorization: …"`, curl's `-u user:pass`, mysql's and mysqldump's `-p…`, secret query parameters and passwords in URLs. Every value in a Supervisor program's `environment=` is hidden, and its names are kept. A crontab or folder that exists but can't be read is left out of the report, so the hub keeps what it had.
+
 ## 1.0.2 - 2026-12-14
 
 ### Fixed

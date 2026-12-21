@@ -33,13 +33,9 @@ class PhpFpmCollector extends Collector
     // =========================================================================
 
     /**
-     * @var string What a hidden value is replaced with
-     */
-    public const HIDDEN = '(hidden)';
-
-    /**
      * @var string Setting names that can hold a secret: mysqli.default_pw,
-     * newrelic.license, blackfire.server_token, datadog.api_key, …
+     * newrelic.license, blackfire.server_token, datadog.api_key, … (narrower
+     * than Collector's, which also counts keys and cookies)
      */
     public const SECRET_NAME_PATTERN = '/(pass|pwd|(^|[._])pw$|secret|token|licen[cs]e|api_?key|auth|dsn|credential)/i';
 

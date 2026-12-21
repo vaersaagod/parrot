@@ -44,11 +44,6 @@ class NginxCollector extends Collector
     public const SSL_DIRECTORY = '/etc/nginx/ssl';
 
     /**
-     * @var string What a hidden value is replaced with
-     */
-    public const HIDDEN = PhpFpmCollector::HIDDEN;
-
-    /**
      * @var int At most this many files are collected
      */
     public const MAX_FILES = 500;
@@ -69,14 +64,8 @@ class NginxCollector extends Collector
     public const MAX_DEPTH = 10;
 
     /**
-     * @var string Names that can hold a secret: PhpFpmCollector's, plus keys
-     * (APP_KEY, X-Api-Key) and cookies. Hyphens are matched as underscores.
-     */
-    public const SECRET_NAME_PATTERN = '/(pass|pwd|(^|[._])pw$|secret|token|licen[cs]e|api_?key|(^|_)key$|auth|dsn|credential|cookie)/i';
-
-    /**
      * @var string[] Directives whose value is hidden when the name they set
-     * matches SECRET_NAME_PATTERN ("proxy_set_header Authorization …",
+     * matches Collector::SECRET_NAME_PATTERN ("proxy_set_header Authorization …",
      * "fastcgi_param DB_PASSWORD …", "set $api_token …")
      */
     public const NAMED_VALUE_DIRECTIVES = ['proxy_set_header', 'fastcgi_param', 'uwsgi_param', 'scgi_param', 'grpc_set_header', 'add_header', 'set'];
@@ -275,12 +264,10 @@ class NginxCollector extends Collector
         $contents = (string)preg_replace_callback(
             '/(?<=^|[;{}])(\s*(?:' . implode('|', self::NAMED_VALUE_DIRECTIVES) . ')\s+)("[^"]*"|\'[^\']*\'|[^\s;]+)(\s+)' . $value . '(\s*;)/m',
             function(array $match): string {
-                // Header names use hyphens where settings use underscores (X-Api-Key)
-                $name = str_replace('-', '_', trim($match[2], '"\''));
                 // Only variables, with at most a few separators between them
                 $isComputed = preg_match('/^(\$(\w+|\{\w+\})|[:\/.\-_ ])+$/', trim($match[4], '"\'')) === 1;
 
-                if (preg_match(self::SECRET_NAME_PATTERN, $name) !== 1 || $isComputed) {
+                if (!self::isSecretName(trim($match[2], '"\'')) || $isComputed) {
                     return $match[0];
                 }
 
@@ -295,7 +282,7 @@ class NginxCollector extends Collector
             $contents,
         );
 
-        return (string)preg_replace('#\b([a-z][a-z0-9+.-]*://)[^/\s@;"\']+@#i', '$1' . self::HIDDEN . '@', $contents);
+        return self::hideUrlPasswords($contents);
     }
 
     /**

@@ -8,8 +8,9 @@ use JsonException;
  * Sends a report to the hub: a site's to POST /api/v1/reports, a server's
  * from the server reporter to POST /api/v1/server-reports.
  *
- * The lists (composer.packages, server.dpkg.packages, server.php_fpm.versions
- * and server.nginx.files) are large and rarely change, so the report first
+ * The lists (composer.packages, server.dpkg.packages, server.php_fpm.versions,
+ * server.nginx.files, server.crontab.files and server.supervisor.files) are
+ * large or rarely change, so the report first
  * goes without them; their hashes are always included. When the hub doesn't
  * know a hash it answers 200 {"need": ["composer", "dpkg"]}, and the report
  * is sent again with those lists. A report that was stored is answered 202 {"report_id": 123}.
@@ -27,7 +28,7 @@ class Sender
     /**
      * @var string[] The lists the hub can ask for
      */
-    public const LISTS = ['composer', 'dpkg', 'php_fpm', 'nginx'];
+    public const LISTS = ['composer', 'dpkg', 'php_fpm', 'nginx', 'crontab', 'supervisor'];
 
     /**
      * @var array<string, string> How the console names each list
@@ -37,6 +38,8 @@ class Sender
         'dpkg' => 'the Debian package list',
         'php_fpm' => 'the PHP-FPM settings',
         'nginx' => 'the nginx configuration',
+        'crontab' => 'the scheduled jobs (/etc/crontab)',
+        'supervisor' => 'the Supervisor daemons',
     ];
 
     // Private Properties
@@ -152,6 +155,14 @@ class Sender
 
         if (in_array('nginx', $lists, true)) {
             unset($report['data']['server']['nginx']['files']);
+        }
+
+        if (in_array('crontab', $lists, true)) {
+            unset($report['data']['server']['crontab']['files']);
+        }
+
+        if (in_array('supervisor', $lists, true)) {
+            unset($report['data']['server']['supervisor']['files']);
         }
 
         return $report;

@@ -28,6 +28,11 @@ Where each file comes from:
   to `forge-conf/{id}/site.conf` and one after, with the server's and sites'
   names replaced by `example.no`, and ids by made-up ones. `nginx.conf`,
   `mime.types` and `fastcgi_params` are shortened.
+- `crontab/forge` and `supervisor/forge`: hand-written in the format of
+  Forge's `/etc/crontab` (Ubuntu's own lines, then the scheduled jobs) and
+  of its daemons' `/etc/supervisor/conf.d/daemon-{id}.conf`, with made-up
+  ids, paths and secrets. The secrets, the `environment=` line and
+  `README` (which Supervisor doesn't load) are there for the tests.
 
 To add a release, run the capture script on a server with it and copy
 `os-release.txt`, `apt-upgradable.txt` and `dpkg-status.txt` (gzipped) from

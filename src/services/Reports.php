@@ -73,9 +73,10 @@ class Reports extends Component
      * Builds the report.
      *
      * The full lists (composer.packages, server.dpkg.packages,
-     * server.php_fpm.versions and server.nginx.files) are large and rarely
-     * change. Without `$withLists` only their hashes are
-     * included; the hub asks for the lists when it doesn't know a hash.
+     * server.php_fpm.versions, server.nginx.files, server.crontab.files and
+     * server.supervisor.files) are large or rarely change. Without
+     * `$withLists` only their hashes are included; the hub asks for the
+     * lists when it doesn't know a hash.
      *
      * @param string $trigger One of the TRIGGER_* constants
      * @param bool $withLists

@@ -414,7 +414,8 @@ class Cli
                          --jitter=N   wait up to N seconds first (at most 3600)
               test       Check the configuration by sending a report.
               preview    Print the report without sending it.
-                         --without-lists   leave out the package list, PHP-FPM settings and nginx configuration
+                         --without-lists   leave out the package list, PHP-FPM settings, nginx configuration,
+                                           crontab and Supervisor programs
               version    Print the version.
 
             check-in, report and test read TORTUGA_URL and TORTUGA_KEY from parrot.env next

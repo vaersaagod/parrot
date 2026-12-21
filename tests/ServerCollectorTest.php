@@ -190,9 +190,45 @@ class ServerCollectorTest extends TestCase
         $this->assertGreaterThanOrEqual($server['disks'][0]['free_bytes'], $server['disks'][0]['total_bytes']);
         $this->assertSame(0, $server['disks'][0]['free_bytes'] % ServerCollector::DISK_FREE_ROUNDING_BYTES);
 
-        // No PHP-FPM or nginx in the fake root; PhpFpmCollectorTest and NginxCollectorTest cover the rest
+        // No PHP-FPM, nginx, crontab or Supervisor in the fake root; their own tests cover the rest
         $this->assertSame([], $server['php_fpm']['versions']);
         $this->assertSame([], $server['nginx']['files']);
+        $this->assertSame([], $server['crontab']['files']);
+        $this->assertSame([], $server['supervisor']['files']);
+    }
+
+    public function testIncludesTheCrontabAndSupervisorPrograms(): void
+    {
+        $this->put('/etc/crontab', "* * * * * forge API_TOKEN=abc php8.3 craft queue/run\n");
+        $this->put('/etc/supervisor/conf.d/daemon-1.conf', "[program:daemon-1]\ncommand=php8.3 craft queue/listen\n");
+        $this->put('/etc/supervisor/conf.d/daemon-2.conf', "[program:daemon-2]\n");
+        chmod($this->root . '/etc/supervisor/conf.d/daemon-2.conf', 0);
+
+        $collector = new ServerCollector(root: $this->root, aptLister: fn() => '');
+        $server = $collector->collect();
+
+        $this->assertSame(
+            [['path' => '/etc/crontab', 'contents' => "* * * * * forge API_TOKEN=(hidden) php8.3 craft queue/run\n"]],
+            $server['crontab']['files'],
+        );
+        $this->assertSame(['/etc/supervisor/conf.d/daemon-1.conf'], array_column($server['supervisor']['files'], 'path'));
+        $this->assertContains(
+            ['collector' => 'server.supervisor', 'message' => 'Could not read /etc/supervisor/conf.d/daemon-2.conf.'],
+            $collector->getErrors(),
+        );
+    }
+
+    public function testLeavesOutACrontabItCannotRead(): void
+    {
+        $this->put('/etc/crontab', "* * * * * forge php8.3 craft queue/run\n");
+        chmod($this->root . '/etc/crontab', 0);
+
+        $collector = new ServerCollector(root: $this->root, aptLister: fn() => '');
+        $server = $collector->collect();
+
+        // A missing key tells the hub to keep the crontab it has
+        $this->assertArrayNotHasKey('crontab', $server);
+        $this->assertContains(['collector' => 'server.crontab', 'message' => 'Could not read /etc/crontab.'], $collector->getErrors());
     }
 
     public function testResolvesSymlinksInCraftInstalls(): void

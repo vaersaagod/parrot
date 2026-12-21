@@ -13,8 +13,10 @@ use RuntimeException;
  * packages, pending upgrades, packages no repository provides, apt sources
  * and when apt last refreshed its package lists, apt's recent history, free
  * disk space, the PHP-FPM configuration (PhpFpmCollector), the nginx
- * configuration (NginxCollector) and other Craft installs. Everything is read as an unprivileged user (the site's own, or
- * the one the server reporter runs as); nothing needs root.
+ * configuration (NginxCollector), the system crontab (CrontabCollector), the
+ * Supervisor programs (SupervisorCollector) and other Craft installs.
+ * Everything is read as an unprivileged user (the site's own, or the one the
+ * server reporter runs as); nothing needs root.
  *
  * Plain PHP with no Craft dependencies, so the server reporter can use it.
  * `$root` and `$aptLister` let the tests point it at fixture files instead
@@ -148,8 +150,10 @@ class ServerCollector extends Collector
         $this->addIfCollected($data, 'apt_lists_updated_at', 'server.apt-lists-updated', fn() => $this->_aptListsUpdatedAt());
         $this->addIfCollected($data, 'apt_history', 'server.apt-history', fn() => $this->_aptHistory());
         $this->addIfCollected($data, 'disks', 'server.disks', fn() => $this->_disks());
-        $this->addIfCollected($data, 'php_fpm', 'server.php-fpm', fn() => $this->_phpFpm());
-        $this->addIfCollected($data, 'nginx', 'server.nginx', fn() => $this->_nginx());
+        $this->addIfCollected($data, 'php_fpm', 'server.php-fpm', fn() => $this->_sectionOf(new PhpFpmCollector($this->_root)));
+        $this->addIfCollected($data, 'nginx', 'server.nginx', fn() => $this->_sectionOf(new NginxCollector($this->_root)));
+        $this->addIfCollected($data, 'crontab', 'server.crontab', fn() => $this->_sectionOf(new CrontabCollector($this->_root)));
+        $this->addIfCollected($data, 'supervisor', 'server.supervisor', fn() => $this->_sectionOf(new SupervisorCollector($this->_root)));
         $this->addIfCollected($data, 'craft_installs', 'server.craft-installs', fn() => $this->_craftInstalls());
 
         return $data;
@@ -823,39 +827,23 @@ class ServerCollector extends Collector
     }
 
     /**
-     * The PHP-FPM configuration (see PhpFpmCollector), whose errors become
-     * this collector's.
+     * The section another collector collects (PHP-FPM, nginx, the crontab,
+     * Supervisor), whose errors become this collector's. If it throws, the
+     * errors it recorded before are kept, and addIfCollected() records the
+     * exception.
      *
-     * @return array{hash: string, versions: array<int, array<string, mixed>>}
+     * @param Collector $collector
+     * @return array<mixed>
      */
-    private function _phpFpm(): array
+    private function _sectionOf(Collector $collector): array
     {
-        $collector = new PhpFpmCollector($this->_root);
-        $section = $collector->collect();
-
-        foreach ($collector->getErrors() as $error) {
-            $this->addError($error['collector'], $error['message']);
+        try {
+            return $collector->collect();
+        } finally {
+            foreach ($collector->getErrors() as $error) {
+                $this->addError($error['collector'], $error['message']);
+            }
         }
-
-        return $section;
-    }
-
-    /**
-     * The nginx configuration (see NginxCollector), whose errors become this
-     * collector's.
-     *
-     * @return array{hash: string, files: array<int, array{path: string, contents: string}>}
-     */
-    private function _nginx(): array
-    {
-        $collector = new NginxCollector($this->_root);
-        $section = $collector->collect();
-
-        foreach ($collector->getErrors() as $error) {
-            $this->addError($error['collector'], $error['message']);
-        }
-
-        return $section;
     }
 
     /**
