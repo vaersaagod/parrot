@@ -111,8 +111,8 @@ class SupervisorCollector extends Collector
     {
         $contents = (string)preg_replace_callback(
             // As Supervisor reads it: any case, = or :, and the value going on
-            // through indented lines, blank lines between them included
-            '/^([ \t]*environment[ \t]*[=:][ \t]*)(.*(?:(?:\R[ \t]*)*\R[ \t]+\S.*)*)$/mi',
+            // through indented lines, blank and comment lines between them included
+            '/^([ \t]*environment[ \t]*[=:][ \t]*)(.*(?:(?:\R[ \t]*(?:[;#].*)?)*\R[ \t]+\S.*)*)$/mi',
             fn(array $match) => $match[1] . self::hidePairValues($match[2], true),
             $contents,
         );

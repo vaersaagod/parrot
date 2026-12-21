@@ -75,14 +75,14 @@ class SupervisorCollectorTest extends TestCase
     }
 
     /**
-     * Supervisor's ini parser takes any case, = or :, and blank lines inside
-     * a value that goes on.
+     * Supervisor's ini parser takes any case, = or :, and blank and comment
+     * lines inside a value that goes on.
      */
     public function testHidesAnEnvironmentWrittenAnyWay(): void
     {
         $this->assertSame(
-            "[program:a]\nEnvironment : APP_ENV=\"(hidden)\",\n\n    STRIPE_SK=\"(hidden)\"\nuser=forge\n",
-            SupervisorCollector::redact("[program:a]\nEnvironment : APP_ENV=\"production\",\n\n    STRIPE_SK=\"sk_live_abc\"\nuser=forge\n"),
+            "[program:a]\nEnvironment : APP_ENV=\"(hidden)\",\n\n; the key\n    STRIPE_SK=\"(hidden)\"\n# a comment\nuser=forge\n",
+            SupervisorCollector::redact("[program:a]\nEnvironment : APP_ENV=\"production\",\n\n; the key\n    STRIPE_SK=\"sk_live_abc\"\n# a comment\nuser=forge\n"),
         );
     }
 

@@ -63,6 +63,11 @@ class CollectorTest extends TestCase
             ],
             'a password that starts with a dash' => ['sshpass -p -s3cret ssh forge@example.no', 'sshpass -p (hidden) ssh forge@example.no'],
             'a quoted password with a pipe in it' => ['redis-cli -a "pa|ss" ping | grep PONG', 'redis-cli -a "(hidden)" ping | grep PONG'],
+            'a password whose quote isn\'t closed' => ['redis-cli -a "pa ss', 'redis-cli -a (hidden)'],
+            'a password at the end of a quoted command' => [
+                '0 * * * * forge bash -c "redis-cli -a r3d bgsave" && ls -a /var/lib/redis',
+                '0 * * * * forge bash -c "redis-cli -a (hidden) bgsave" && ls -a /var/lib/redis',
+            ],
             'redis-cli\'s password' => ['redis-cli -a "r3d is" ping && redis-cli -ar3d ping', 'redis-cli -a "(hidden)" ping && redis-cli -a(hidden) ping'],
             'a password in a URL' => [
                 'curl https://deploy:hunter2@ping.example.no/',

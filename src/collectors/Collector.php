@@ -336,7 +336,8 @@ abstract class Collector
      * Hides the value of a command's password option, attached or the next
      * word, whatever it is (`sshpass -p SECRET ssh -p 22 …`). The command's
      * arguments run to the next shell operator outside quotes, and a quoted
-     * value is one word. With `$takesValue`, only the options before the
+     * value is one word; one whose quote isn't closed runs to the end of
+     * the line. With `$takesValue`, only the options before the
      * first word that is neither an option nor the value of one of those are
      * looked at; without, every argument.
      *
@@ -349,10 +350,11 @@ abstract class Collector
     private static function _hideCommandOption(string $line, string $command, string $option, ?array $takesValue): string
     {
         return (string)preg_replace_callback(
-            '/(?<=^|[\s;|&\/(`="\'])(' . preg_quote($command, '/') . ')(?=[\s"\']|$)((?:"[^"\n]*"|\'[^\'\n]*\'|[^|&;<>\n"\'])*)/',
+            '/(?<=^|[\s;|&\/(`="\'])(' . preg_quote($command, '/') . ')(?=[\s"\']|$)((?:"[^"\n]*"|\'[^\'\n]*\'|"[^"\n]*$|\'[^\'\n]*$|[^|&;<>\n"\'])*)/',
             function(array $match) use ($option, $takesValue): string {
                 $arguments = $match[2];
-                preg_match_all('/(?:"[^"]*"|\'[^\']*\'|[^\s"\'])+/', $arguments, $words, PREG_OFFSET_CAPTURE);
+                // A quote that isn't closed starts a word that runs to the end
+                preg_match_all('/(?:"[^"]*"|\'[^\']*\'|[^\s"\'])+|"[^"]*$|\'[^\']*$/', $arguments, $words, PREG_OFFSET_CAPTURE);
                 $words = $words[0];
                 $hide = [];
 
