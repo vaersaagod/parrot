@@ -1,6 +1,6 @@
 # Release Notes for Parrot
 
-## 1.1.0 - Unreleased
+## 1.1.0 - 2026-12-21
 
 ### Added
 - The server section includes `crontab`: the system crontab, `/etc/crontab`, where Forge writes a server's scheduled jobs. The files in `/etc/cron.d` are Forge's and the system's own, and aren't read.
