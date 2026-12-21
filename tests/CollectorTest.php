@@ -56,6 +56,13 @@ class CollectorTest extends TestCase
             'sshpass\'s password' => ['sshpass -p hunter2 ssh -p 22 forge@example.no', 'sshpass -p (hidden) ssh -p 22 forge@example.no'],
             'sshpass\'s password after its other options' => ['sshpass -v -d 3 -p"a b" rsync -a x y', 'sshpass -v -d 3 -p"(hidden)" rsync -a x y'],
             'redis-cli\'s password after the host and port' => ['redis-cli -h 127.0.0.1 -p 6379 -a r3d ping', 'redis-cli -h 127.0.0.1 -p 6379 -a (hidden) ping'],
+            'redis-cli\'s password after options it takes values for' => [
+                'redis-cli --tls --cert /etc/redis.crt --key /etc/redis.key -a r3d ping',
+                // --key looks like a secret's name, so its value goes too
+                'redis-cli --tls --cert /etc/redis.crt --key (hidden) -a (hidden) ping',
+            ],
+            'a password that starts with a dash' => ['sshpass -p -s3cret ssh forge@example.no', 'sshpass -p (hidden) ssh forge@example.no'],
+            'a quoted password with a pipe in it' => ['redis-cli -a "pa|ss" ping | grep PONG', 'redis-cli -a "(hidden)" ping | grep PONG'],
             'redis-cli\'s password' => ['redis-cli -a "r3d is" ping && redis-cli -ar3d ping', 'redis-cli -a "(hidden)" ping && redis-cli -a(hidden) ping'],
             'a password in a URL' => [
                 'curl https://deploy:hunter2@ping.example.no/',

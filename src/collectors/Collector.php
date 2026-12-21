@@ -40,15 +40,17 @@ abstract class Collector
     public const PASSWORD_FLAG_COMMANDS = ['mysql', 'mysqldump', 'mysqladmin', 'mariadb', 'mariadb-dump', 'mariadb-admin'];
 
     /**
-     * @var array<string, array{option: string, takesValue: string[]}> Commands
-     * whose password goes with a short option, attached or after a space
-     * (`sshpass -p SECRET ssh …`, `redis-cli -a SECRET`), with their other
-     * options that take a value, so the end of the command's own options is
-     * known: the same letter in the command sshpass runs (`ssh -p 22`) stays.
+     * @var array<string, array{option: string, takesValue: string[]|null}>
+     * Commands whose password goes with a short option, attached or after a
+     * space (`sshpass -p SECRET ssh …`, `redis-cli -a SECRET`). sshpass's
+     * options come before the command it runs, so they end at the first word
+     * that is neither an option nor the value of one in `takesValue`, and
+     * the command's own `-p` (`ssh -p 22`) stays. redis-cli's `-a` is hidden
+     * wherever it comes among its arguments (`takesValue` null).
      */
     public const PASSWORD_OPTION_COMMANDS = [
         'sshpass' => ['option' => '-p', 'takesValue' => ['-f', '-d', '-P']],
-        'redis-cli' => ['option' => '-a', 'takesValue' => ['-h', '-p', '-s', '-n', '-u', '-r', '-i', '--user', '--pass', '--tls-cert', '--tls-key', '--cacert']],
+        'redis-cli' => ['option' => '-a', 'takesValue' => null],
     ];
 
     // Private Properties
@@ -331,49 +333,60 @@ abstract class Collector
     }
 
     /**
-     * Hides the value of a command's own password option, attached or after
-     * a space (`sshpass -p SECRET ssh -p 22 …`). Only the command's own
-     * options are looked at: they end at the first word that is neither an
-     * option nor the value of one in `$takesValue`, or at a shell operator.
+     * Hides the value of a command's password option, attached or the next
+     * word, whatever it is (`sshpass -p SECRET ssh -p 22 …`). The command's
+     * arguments run to the next shell operator outside quotes, and a quoted
+     * value is one word. With `$takesValue`, only the options before the
+     * first word that is neither an option nor the value of one of those are
+     * looked at; without, every argument.
      *
      * @param string $line
      * @param string $command
      * @param string $option
-     * @param string[] $takesValue
+     * @param string[]|null $takesValue
      * @return string
      */
-    private static function _hideCommandOption(string $line, string $command, string $option, array $takesValue): string
+    private static function _hideCommandOption(string $line, string $command, string $option, ?array $takesValue): string
     {
         return (string)preg_replace_callback(
-            '/(?<=^|[\s;|&\/(`="\'])(' . preg_quote($command, '/') . ')(?=[\s"\']|$)([^|&;<>\n]*)/',
+            '/(?<=^|[\s;|&\/(`="\'])(' . preg_quote($command, '/') . ')(?=[\s"\']|$)((?:"[^"\n]*"|\'[^\'\n]*\'|[^|&;<>\n"\'])*)/',
             function(array $match) use ($option, $takesValue): string {
                 $arguments = $match[2];
-                preg_match_all('/"[^"]*"|\'[^\']*\'|[^\s"\']+/', $arguments, $words, PREG_OFFSET_CAPTURE);
+                preg_match_all('/(?:"[^"]*"|\'[^\']*\'|[^\s"\'])+/', $arguments, $words, PREG_OFFSET_CAPTURE);
                 $words = $words[0];
+                $hide = [];
 
-                for ($i = 0; $i < count($words) && str_starts_with($words[$i][0], '-'); $i++) {
+                for ($i = 0; $i < count($words); $i++) {
                     [$word, $offset] = $words[$i];
 
-                    if ($word === $option) {
-                        $value = $words[$i + 1] ?? null;
+                    if ($takesValue !== null && !str_starts_with($word, '-')) {
+                        break;
+                    }
 
-                        if ($value !== null && !str_starts_with($value[0], '-')) {
-                            $arguments = substr_replace($arguments, self::_hidden($value[0]), $value[1], strlen($value[0]));
+                    if ($word === $option) {
+                        if (isset($words[$i + 1])) {
+                            $hide[] = $words[$i + 1];
                         }
 
-                        break;
+                        $i++;
+
+                        continue;
                     }
 
                     if (str_starts_with($word, $option) && !str_starts_with($word, '--')) {
-                        $start = $offset + strlen($option);
-                        $arguments = substr_replace($arguments, self::_hidden(substr($word, strlen($option))), $start, strlen($word) - strlen($option));
+                        $hide[] = [substr($word, strlen($option)), $offset + strlen($option)];
 
-                        break;
+                        continue;
                     }
 
-                    if (in_array($word, $takesValue, true)) {
+                    if ($takesValue !== null && in_array($word, $takesValue, true)) {
                         $i++;
                     }
+                }
+
+                // From the end, so the offsets of the values before stay right
+                foreach (array_reverse($hide) as [$value, $offset]) {
+                    $arguments = substr_replace($arguments, self::_hidden($value), $offset, strlen($value));
                 }
 
                 return $match[1] . $arguments;
