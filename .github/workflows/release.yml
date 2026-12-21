@@ -3,6 +3,8 @@
 # a GitHub release with the phar, its SHA-256 checksum and the version's
 # section of CHANGELOG.md. The release is marked latest (never pre-release),
 # so servers can download releases/latest/download/parrot-server.phar.
+# It can also be run by hand for a tag that's already pushed (Actions, Run
+# workflow), when a run failed for reasons outside the tagged code.
 
 name: Release
 
@@ -10,6 +12,11 @@ on:
   push:
     tags:
       - '[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to build and release, like 1.1.0
+        required: true
 
 permissions:
   contents: write
@@ -17,8 +24,12 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -26,7 +37,14 @@ jobs:
           ini-values: phar.readonly=0
           tools: composer
 
+      # Craft and its dependencies are only installed to run the tests; the
+      # phar is built from Parrot's own src files alone. Composer refuses to
+      # install packages with security advisories, and Craft's latest releases
+      # sometimes pin one for a while, so that doesn't block a release.
       - name: Install
+        env:
+          COMPOSER_NO_BLOCKING: 1
+          COMPOSER_NO_SECURITY_BLOCKING: 1
         run: composer install --no-interaction --no-progress
 
       - name: Test
@@ -34,21 +52,21 @@ jobs:
 
       - name: Build the server reporter
         run: |
-          php scripts/build-phar.php "$GITHUB_REF_NAME" build
+          php scripts/build-phar.php "$TAG" build
           php build/parrot-server.phar version
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          awk -v version="$GITHUB_REF_NAME" '
+          awk -v version="$TAG" '
             index($0, "## " version " ") == 1 { found = 1; next }
             /^## / { found = 0 }
             found
           ' CHANGELOG.md > build/notes.md
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "$TAG" \
             build/parrot-server.phar build/parrot-server.phar.sha256 \
-            --title "$GITHUB_REF_NAME" \
+            --title "$TAG" \
             --notes-file build/notes.md \
             --latest \
             --verify-tag
