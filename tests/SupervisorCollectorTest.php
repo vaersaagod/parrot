@@ -62,6 +62,18 @@ class SupervisorCollectorTest extends TestCase
         );
     }
 
+    /**
+     * Supervisor reads indented lines as the value going on, so an
+     * environment spread over several lines is hidden all through.
+     */
+    public function testHidesAnEnvironmentOverSeveralLines(): void
+    {
+        $this->assertSame(
+            "[program:a]\nenvironment=APP_ENV=\"(hidden)\",\n    STRIPE_SK=\"(hidden)\",\n\tHOME=(hidden)\ncommand=php craft queue/listen\nuser=forge\n",
+            SupervisorCollector::redact("[program:a]\nenvironment=APP_ENV=\"production\",\n    STRIPE_SK=\"sk_live_abc\",\n\tHOME=/home/forge\ncommand=php craft queue/listen\nuser=forge\n"),
+        );
+    }
+
     public function testIsEmptyWithoutSupervisor(): void
     {
         $collector = new SupervisorCollector($this->root);

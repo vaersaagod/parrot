@@ -110,7 +110,8 @@ class SupervisorCollector extends Collector
     public static function redact(string $contents): string
     {
         $contents = (string)preg_replace_callback(
-            '/^([ \t]*environment[ \t]*=[ \t]*)(.*)$/m',
+            // With the indented lines that continue the value
+            '/^([ \t]*environment[ \t]*=[ \t]*)(.*(?:\R[ \t]+\S.*)*)$/m',
             fn(array $match) => $match[1] . self::hidePairValues($match[2], true),
             $contents,
         );

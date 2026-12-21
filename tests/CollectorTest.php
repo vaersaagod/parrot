@@ -48,6 +48,15 @@ class CollectorTest extends TestCase
                 '0 3 * * * forge /usr/bin/mysqldump -uforge -p(hidden) example | gzip > /backups/example.sql.gz',
             ],
             'mysql\'s quoted password' => ['mysql -u forge -p"a b" -e "SELECT 1"', 'mysql -u forge -p"(hidden)" -e "SELECT 1"'],
+            'mysqldump\'s password inside quotes' => [
+                '0 3 * * * forge bash -c "mysqldump -uforge -pS3cret example > /backups/example.sql"',
+                '0 3 * * * forge bash -c "mysqldump -uforge -p(hidden) example > /backups/example.sql"',
+            ],
+            'mysqldump\'s password after an =' => ['BACKUP=mysqldump -pS3cret', 'BACKUP=mysqldump -p(hidden)'],
+            'sshpass\'s password' => ['sshpass -p hunter2 ssh -p 22 forge@example.no', 'sshpass -p (hidden) ssh -p 22 forge@example.no'],
+            'sshpass\'s password after its other options' => ['sshpass -v -d 3 -p"a b" rsync -a x y', 'sshpass -v -d 3 -p"(hidden)" rsync -a x y'],
+            'redis-cli\'s password after the host and port' => ['redis-cli -h 127.0.0.1 -p 6379 -a r3d ping', 'redis-cli -h 127.0.0.1 -p 6379 -a (hidden) ping'],
+            'redis-cli\'s password' => ['redis-cli -a "r3d is" ping && redis-cli -ar3d ping', 'redis-cli -a "(hidden)" ping && redis-cli -a(hidden) ping'],
             'a password in a URL' => [
                 'curl https://deploy:hunter2@ping.example.no/',
                 'curl https://(hidden)@ping.example.no/',
@@ -72,6 +81,7 @@ class CollectorTest extends TestCase
             'other headers' => ['curl -H "Accept: application/json" https://example.no'],
             'sudo\'s user' => ['sudo -u forge php8.3 craft'],
             '-p in other commands' => ['mkdir -p /home/forge/backups && mysql -p example'],
+            '-a and -p in other commands' => ['ls -a /home && sshpass -f /home/forge/.pw ssh -p 22 forge@example.no && redis-cli -h 127.0.0.1 ping'],
             'URLs without a password' => ['curl https://ping.example.no/check?site=www'],
         ];
     }

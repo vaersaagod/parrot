@@ -39,6 +39,18 @@ abstract class Collector
      */
     public const PASSWORD_FLAG_COMMANDS = ['mysql', 'mysqldump', 'mysqladmin', 'mariadb', 'mariadb-dump', 'mariadb-admin'];
 
+    /**
+     * @var array<string, array{option: string, takesValue: string[]}> Commands
+     * whose password goes with a short option, attached or after a space
+     * (`sshpass -p SECRET ssh …`, `redis-cli -a SECRET`), with their other
+     * options that take a value, so the end of the command's own options is
+     * known: the same letter in the command sshpass runs (`ssh -p 22`) stays.
+     */
+    public const PASSWORD_OPTION_COMMANDS = [
+        'sshpass' => ['option' => '-p', 'takesValue' => ['-f', '-d', '-P']],
+        'redis-cli' => ['option' => '-a', 'takesValue' => ['-h', '-p', '-s', '-n', '-u', '-r', '-i', '--user', '--pass', '--tls-cert', '--tls-key', '--cacert']],
+    ];
+
     // Private Properties
     // =========================================================================
 
@@ -87,7 +99,9 @@ abstract class Collector
      * - headers whose name looks like a secret, `-H "Authorization: Bearer …"`,
      *   and curl's `-u user:pass`;
      * - the password attached to `-p` on lines that run mysql or mysqldump
-     *   (PASSWORD_FLAG_COMMANDS);
+     *   (PASSWORD_FLAG_COMMANDS), and given to `sshpass -p` and
+     *   `redis-cli -a` (PASSWORD_OPTION_COMMANDS), also inside quotes
+     *   (`bash -c "mysqldump -pSECRET …"`);
      * - user names and passwords in URLs (`https://user:pass@…`).
      *
      * Quotes around a hidden value are kept, so the line still reads the same.
@@ -285,30 +299,103 @@ abstract class Collector
 
     /**
      * Hides the password given to mysql or mysqldump with `-p` (`-pSECRET`,
-     * `-p"SECRET"`), on lines that run one of PASSWORD_FLAG_COMMANDS.
+     * `-p"SECRET"`), on lines that run one of PASSWORD_FLAG_COMMANDS, and
+     * the one given to sshpass and redis-cli (PASSWORD_OPTION_COMMANDS).
      *
      * @param string $text
      * @return string
      */
     private static function _hidePasswordFlags(string $text): string
     {
-        $commands = implode('|', array_map(fn(string $command) => preg_quote($command, '/'), self::PASSWORD_FLAG_COMMANDS));
-
         return (string)preg_replace_callback(
             '/^.*$/m',
-            function(array $line) use ($commands): string {
-                if (preg_match('/(^|[\s;|&\/(`])(' . $commands . ')(\s|$)/', $line[0]) !== 1) {
-                    return $line[0];
+            function(array $line): string {
+                $text = $line[0];
+
+                if (self::_runs($text, self::PASSWORD_FLAG_COMMANDS)) {
+                    $text = (string)preg_replace_callback(
+                        '/(?<=[\s"\'])-p("[^"]*"|\'[^\']*\'|[^\s"\'|&;<>]+)/',
+                        fn(array $match) => '-p' . self::_hidden($match[1]),
+                        $text,
+                    );
                 }
 
-                return (string)preg_replace_callback(
-                    '/(?<=\s)-p("[^"]*"|\'[^\']*\'|[^\s"\'|&;<>]+)/',
-                    fn(array $match) => '-p' . self::_hidden($match[1]),
-                    $line[0],
-                );
+                foreach (self::PASSWORD_OPTION_COMMANDS as $command => $options) {
+                    $text = self::_hideCommandOption($text, $command, $options['option'], $options['takesValue']);
+                }
+
+                return $text;
             },
             $text,
         );
+    }
+
+    /**
+     * Hides the value of a command's own password option, attached or after
+     * a space (`sshpass -p SECRET ssh -p 22 …`). Only the command's own
+     * options are looked at: they end at the first word that is neither an
+     * option nor the value of one in `$takesValue`, or at a shell operator.
+     *
+     * @param string $line
+     * @param string $command
+     * @param string $option
+     * @param string[] $takesValue
+     * @return string
+     */
+    private static function _hideCommandOption(string $line, string $command, string $option, array $takesValue): string
+    {
+        return (string)preg_replace_callback(
+            '/(?<=^|[\s;|&\/(`="\'])(' . preg_quote($command, '/') . ')(?=[\s"\']|$)([^|&;<>\n]*)/',
+            function(array $match) use ($option, $takesValue): string {
+                $arguments = $match[2];
+                preg_match_all('/"[^"]*"|\'[^\']*\'|[^\s"\']+/', $arguments, $words, PREG_OFFSET_CAPTURE);
+                $words = $words[0];
+
+                for ($i = 0; $i < count($words) && str_starts_with($words[$i][0], '-'); $i++) {
+                    [$word, $offset] = $words[$i];
+
+                    if ($word === $option) {
+                        $value = $words[$i + 1] ?? null;
+
+                        if ($value !== null && !str_starts_with($value[0], '-')) {
+                            $arguments = substr_replace($arguments, self::_hidden($value[0]), $value[1], strlen($value[0]));
+                        }
+
+                        break;
+                    }
+
+                    if (str_starts_with($word, $option) && !str_starts_with($word, '--')) {
+                        $start = $offset + strlen($option);
+                        $arguments = substr_replace($arguments, self::_hidden(substr($word, strlen($option))), $start, strlen($word) - strlen($option));
+
+                        break;
+                    }
+
+                    if (in_array($word, $takesValue, true)) {
+                        $i++;
+                    }
+                }
+
+                return $match[1] . $arguments;
+            },
+            $line,
+        );
+    }
+
+    /**
+     * Whether a line runs one of the commands: the command's name, by itself
+     * or at the end of a path, at the start, after whitespace, a shell
+     * operator, a quote or an `=` (`bash -c "mysqldump …"`, `CMD=mysqldump`).
+     *
+     * @param string $line
+     * @param string[] $commands
+     * @return bool
+     */
+    private static function _runs(string $line, array $commands): bool
+    {
+        $names = implode('|', array_map(fn(string $command) => preg_quote($command, '/'), $commands));
+
+        return preg_match('/(^|[\s;|&\/(`="\'])(' . $names . ')(?=[\s"\']|$)/', $line) === 1;
     }
 
     /**
